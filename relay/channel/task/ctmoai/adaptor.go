@@ -379,11 +379,8 @@ func (a *TaskAdaptor) GetModelList() []string {
 
 func (a *TaskAdaptor) GetChannelName() string { return channelName }
 
-func (a *TaskAdaptor) FetchTask(baseURL, key string, body map[string]any, proxy string) (*http.Response, error) {
-	taskID, ok := body["task_id"].(string)
-	if !ok || strings.TrimSpace(taskID) == "" {
-		return nil, errors.New("invalid task_id")
-	}
+func (a *TaskAdaptor) FetchTask(baseURL, key string, task *model.Task, proxy string) (*http.Response, error) {
+	taskID := task.GetUpstreamTaskID()
 	requestURL := strings.TrimRight(baseURL, "/") + videoPath + "/" + url.PathEscape(taskID)
 	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
 	if err != nil {
@@ -398,7 +395,7 @@ func (a *TaskAdaptor) FetchTask(baseURL, key string, body map[string]any, proxy 
 	return client.Do(req)
 }
 
-func (a *TaskAdaptor) ParseTaskResult(body []byte) (*relaycommon.TaskInfo, error) {
+func (a *TaskAdaptor) ParseTaskResult(task *model.Task, resp *http.Response, body []byte) (*relaycommon.TaskInfo, error) {
 	var response responseTask
 	if err := common.Unmarshal(body, &response); err != nil {
 		return nil, errors.Wrap(err, "unmarshal CTMOAI task result")
@@ -580,3 +577,12 @@ var _ channel.TaskAdaptor = (*TaskAdaptor)(nil)
 // Keep the platform constant referenced in this package so accidental removal
 // of the dedicated routing registration is caught by the compiler/tests.
 var _ = constant.TaskPlatformVideoCTMoai
+
+// ParseResponse adapts the inline submit result to the shared task contract.
+func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*channel.TaskSubmitResponse, *taskdto.TaskError) {
+	upstreamTaskID, taskData, taskErr := a.DoResponse(c, resp, info)
+	if taskErr != nil {
+		return nil, taskErr
+	}
+	return &channel.TaskSubmitResponse{UpstreamTaskID: upstreamTaskID, TaskData: taskData}, nil
+}

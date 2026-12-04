@@ -164,7 +164,7 @@ func TestValidateAndBuildRequestBodyIncludesMultipartReferenceImage(t *testing.T
 }
 
 func TestParseTaskResultTreatsUnknownAsInProgress(t *testing.T) {
-	result, err := (&TaskAdaptor{}).ParseTaskResult([]byte(`{"id":"task_1","status":"unknown","progress":40}`))
+	result, err := (&TaskAdaptor{}).ParseTaskResult(nil, nil, []byte(`{"id":"task_1","status":"unknown","progress":40}`))
 	require.NoError(t, err)
 	assert.Equal(t, model.TaskStatusInProgress, result.Status)
 	assert.Equal(t, "40%", result.Progress)

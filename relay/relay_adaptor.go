@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/QuantumNous/new-api/constant"
+	jspluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relay/channel"
 	"github.com/QuantumNous/new-api/relay/channel/advancedcustom"
 	"github.com/QuantumNous/new-api/relay/channel/ali"
@@ -39,6 +40,7 @@ import (
 	taskGemini "github.com/QuantumNous/new-api/relay/channel/task/gemini"
 	"github.com/QuantumNous/new-api/relay/channel/task/hailuo"
 	taskjimeng "github.com/QuantumNous/new-api/relay/channel/task/jimeng"
+	taskjsplugin "github.com/QuantumNous/new-api/relay/channel/task/jsplugin"
 	"github.com/QuantumNous/new-api/relay/channel/task/kling"
 	taskminimaxh3 "github.com/QuantumNous/new-api/relay/channel/task/minimax_h3"
 	tasksora "github.com/QuantumNous/new-api/relay/channel/task/sora"
@@ -176,6 +178,10 @@ func GetTaskAdaptor(platform constant.TaskPlatform) channel.TaskAdaptor {
 		case constant.ChannelTypeMiniMax:
 			return &hailuo.TaskAdaptor{}
 		}
+	}
+	// 没有内联适配器的平台交给任务插件（上游新架构）。
+	if plugin, ok := ResolveTaskPluginForPlatform(jspluginruntime.DefaultRegistry.Generation(), platform); ok {
+		return taskjsplugin.New(plugin)
 	}
 	return nil
 }

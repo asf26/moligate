@@ -1,5 +1,3 @@
-//go:build plugin_tasks
-
 package plugins
 
 import (

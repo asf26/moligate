@@ -1,5 +1,3 @@
-//go:build plugin_tasks
-
 package jsplugin
 
 import (
@@ -846,7 +844,7 @@ export function parseBatchResult() {return [];}
 			if tc.batch {
 				resp, err = adaptor.FetchBatchTasks(tc.start, "channel-secret", []*model.Task{task}, "")
 			} else {
-				resp, err = adaptor.fetchTaskWithTask(tc.start, "channel-secret", task, "")
+				resp, err = adaptor.FetchTask(tc.start, "channel-secret", task, "")
 			}
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
@@ -997,7 +995,7 @@ func TestTaskAdaptorMapsJSContract(t *testing.T) {
 	assert.Empty(t, recorder.Body.String(), "response parsing must not write before the durable task barrier")
 	assert.Equal(t, map[string]float64{"seconds": 7}, adaptor.AdjustBillingOnSubmit(info, []byte(`{"seconds":7}`)))
 
-	queryResp, err := adaptor.fetchTaskWithTask(server.URL, "secret", &model.Task{
+	queryResp, err := adaptor.FetchTask(server.URL, "secret", &model.Task{
 		Action:      info.Action,
 		PrivateData: model.TaskPrivateData{UpstreamTaskID: parsed.UpstreamTaskID},
 	}, "")
@@ -1005,7 +1003,7 @@ func TestTaskAdaptorMapsJSContract(t *testing.T) {
 	queryBody, err := io.ReadAll(queryResp.Body)
 	require.NoError(t, err)
 	require.NoError(t, queryResp.Body.Close())
-	result, err := adaptor.parseTaskResultForTask(&model.Task{}, queryResp, queryBody)
+	result, err := adaptor.ParseTaskResult(&model.Task{}, queryResp, queryBody)
 	require.NoError(t, err)
 	assert.Equal(t, "SUCCESS", result.Status)
 	assert.Equal(t, "https://cdn.example/video.mp4", result.Url)
@@ -1092,7 +1090,7 @@ export function parseBatchResult() { return {}; }
 					resp, requestErr = adaptor.DoRequest(c, info, body)
 				case "poll":
 					wantKey, wantPlugin = "task-key", "query"
-					resp, requestErr = adaptor.fetchTaskWithTask(server.URL, "argument-key", task, "")
+					resp, requestErr = adaptor.FetchTask(server.URL, "argument-key", task, "")
 				case "batch":
 					wantKey, wantPlugin = "batch-key", "batch"
 					resp, requestErr = adaptor.FetchBatchTasks(server.URL, "batch-key", []*model.Task{task}, "")
@@ -1452,7 +1450,7 @@ export function extractUsageOnComplete(task, result, body) { return (body || {})
 			adaptor, _, _ := newRequest(t, map[string]any{})
 			body, marshalErr := common.Marshal(map[string]any{"completionUsage": testCase.usage})
 			require.NoError(t, marshalErr)
-			result, parseErr := adaptor.parseTaskResultForTask(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
+			result, parseErr := adaptor.ParseTaskResult(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
 			require.NoError(t, parseErr)
 			assert.Nil(t, result.UsageFacts)
 			assert.Zero(t, result.TotalTokens)
@@ -1463,7 +1461,7 @@ export function extractUsageOnComplete(task, result, body) { return (body || {})
 		adaptor, _, _ := newRequest(t, map[string]any{})
 		body, err := common.Marshal(map[string]any{"completionUsage": map[string]any{"tokens": 500000}})
 		require.NoError(t, err)
-		result, err := adaptor.parseTaskResultForTask(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
+		result, err := adaptor.ParseTaskResult(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
 		require.NoError(t, err)
 		assert.EqualValues(t, 500000, result.UsageFacts["tokens"])
 	})
@@ -1502,7 +1500,7 @@ export function extractUsageOnComplete() { return {units: 3.5}; }
 
 		body, err := common.Marshal(map[string]any{})
 		require.NoError(t, err)
-		result, err := adaptor.parseTaskResultForTask(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
+		result, err := adaptor.ParseTaskResult(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
 		require.NoError(t, err)
 		assert.Equal(t, 3.5, result.UsageFacts["units"])
 	})
@@ -1511,7 +1509,7 @@ export function extractUsageOnComplete() { return {units: 3.5}; }
 		adaptor, _, _ := newRequest(t, map[string]any{})
 		body, err := common.Marshal(map[string]any{"completionUsage": map[string]any{"upstreamUnits": 5000}})
 		require.NoError(t, err)
-		result, err := adaptor.parseTaskResultForTask(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
+		result, err := adaptor.ParseTaskResult(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, body)
 		require.NoError(t, err)
 		assert.Equal(t, 5000, result.TotalTokens)
 		assert.EqualValues(t, 5000, result.UsageFacts["upstreamUnits"])
@@ -1574,7 +1572,7 @@ export function parseTaskResult(ctx, body) { return {status: "SUCCESS", completi
 	require.NoError(t, err)
 	adaptor := New(plugin)
 
-	result, err := adaptor.parseTaskResultForTask(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, []byte(`{"completion":13,"total":17}`))
+	result, err := adaptor.ParseTaskResult(&model.Task{}, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}, []byte(`{"completion":13,"total":17}`))
 	require.NoError(t, err)
 	assert.Equal(t, 13, result.CompletionTokens)
 	assert.Equal(t, 17, result.TotalTokens)
@@ -1892,7 +1890,7 @@ export function parseTaskResult(){return {status:"SUCCESS"}}
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			resp, fetchErr := adaptor.fetchTaskWithTask(server.URL, "secret", testCase.task, "")
+			resp, fetchErr := adaptor.FetchTask(server.URL, "secret", testCase.task, "")
 			require.NoError(t, fetchErr)
 			require.NoError(t, resp.Body.Close())
 			assert.Equal(t, testCase.want, requested)
@@ -1948,7 +1946,7 @@ export function parseTaskResult(ctx, body, response){
 			PluginState:    []byte(`{"req_key":"kept"}`),
 		},
 	}
-	resp, err := adaptor.fetchTaskWithTask(server.URL, "secret", task, "")
+	resp, err := adaptor.FetchTask(server.URL, "secret", task, "")
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 
@@ -1964,7 +1962,7 @@ export function parseTaskResult(ctx, body, response){
 	require.True(t, ok)
 	assert.NotContains(t, keys, "requestBody")
 
-	result, err := adaptor.parseTaskResultForTask(task, &http.Response{StatusCode: http.StatusTeapot, Header: make(http.Header)}, []byte(`{"ok":true}`))
+	result, err := adaptor.ParseTaskResult(task, &http.Response{StatusCode: http.StatusTeapot, Header: make(http.Header)}, []byte(`{"ok":true}`))
 	require.NoError(t, err)
 	assert.Equal(t, "IN_PROGRESS", result.Status)
 	assert.Equal(t, "418", result.Reason)
@@ -2139,7 +2137,7 @@ export function extractUsageOnComplete(ctx,result,body){return body.usage;}
 			task := &model.Task{Properties: model.Properties{OriginModelName: tc.origin, UpstreamModelName: tc.upstream}}
 			body, err := common.Marshal(map[string]any{"usage": map[string]any{"units": tc.units, "mode": tc.mode}})
 			require.NoError(t, err)
-			result, err := adaptor.parseTaskResultForTask(task, &http.Response{StatusCode: http.StatusOK}, body)
+			result, err := adaptor.ParseTaskResult(task, &http.Response{StatusCode: http.StatusOK}, body)
 			require.NoError(t, err)
 			if tc.accepted {
 				assert.Equal(t, map[string]any{"units": tc.units, "mode": tc.mode}, result.UsageFacts)
@@ -2157,7 +2155,7 @@ export function extractUsageOnComplete(ctx,result,body){return body.usage;}
 		_, _, info := newRequest(t, "public-alias", "image", map[string]any{})
 		adaptor := New(updated)
 		adaptor.Init(info)
-		result, err := adaptor.parseTaskResultForTask(&model.Task{Properties: model.Properties{UpstreamModelName: "image"}},
+		result, err := adaptor.ParseTaskResult(&model.Task{Properties: model.Properties{UpstreamModelName: "image"}},
 			&http.Response{StatusCode: http.StatusOK}, []byte(`{}`))
 		require.NoError(t, err)
 		cost, _, err := billingexpr.RunExprWithRequest(`tier("legacy", u("legacyRatio") * 2)`,
@@ -2830,12 +2828,12 @@ func TestTaskAdaptorChainsDoubaoThroughNewAPIUpstream(t *testing.T) {
 		Properties:  model.Properties{OriginModelName: modelName, UpstreamModelName: modelName},
 		PrivateData: model.TaskPrivateData{UpstreamTaskID: parsed.UpstreamTaskID},
 	}
-	queryResp, err := adaptor.fetchTaskWithTask(gateway.URL, "sk-gateway", task, "")
+	queryResp, err := adaptor.FetchTask(gateway.URL, "sk-gateway", task, "")
 	require.NoError(t, err)
 	queryBody, err := io.ReadAll(queryResp.Body)
 	require.NoError(t, err)
 	require.NoError(t, queryResp.Body.Close())
-	result, err := adaptor.parseTaskResultForTask(task, queryResp, queryBody)
+	result, err := adaptor.ParseTaskResult(task, queryResp, queryBody)
 	require.NoError(t, err)
 	assert.Equal(t, "SUCCESS", result.Status)
 	assert.Equal(t, "https://cdn.example/v.mp4", result.Url)

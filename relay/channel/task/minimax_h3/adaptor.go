@@ -65,19 +65,19 @@ type responseError struct {
 }
 
 type responseTask struct {
-	ID          string         `json:"id"`
-	TaskID      string         `json:"task_id"`
-	JobID       string         `json:"job_id"`
-	Object      string         `json:"object"`
-	Model       string         `json:"model"`
-	Status      string         `json:"status"`
-	Progress    int            `json:"progress"`
+	ID          string               `json:"id"`
+	TaskID      string               `json:"task_id"`
+	JobID       string               `json:"job_id"`
+	Object      string               `json:"object"`
+	Model       string               `json:"model"`
+	Status      string               `json:"status"`
+	Progress    int                  `json:"progress"`
 	CreatedAt   taskcommon.FlexInt64 `json:"created_at"`
 	CompletedAt taskcommon.FlexInt64 `json:"completed_at"`
 	ExpiresAt   taskcommon.FlexInt64 `json:"expires_at"`
-	Seconds     interface{}    `json:"seconds,omitempty"`
-	Size        string         `json:"size,omitempty"`
-	Error       *responseError `json:"error,omitempty"`
+	Seconds     interface{}          `json:"seconds,omitempty"`
+	Size        string               `json:"size,omitempty"`
+	Error       *responseError       `json:"error,omitempty"`
 }
 
 type TaskAdaptor struct {
@@ -373,11 +373,8 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	return upstreamID, responseBody, nil
 }
 
-func (a *TaskAdaptor) FetchTask(baseURL, key string, body map[string]any, proxy string) (*http.Response, error) {
-	taskID, ok := body["task_id"].(string)
-	if !ok || strings.TrimSpace(taskID) == "" {
-		return nil, errors.New("invalid task_id")
-	}
+func (a *TaskAdaptor) FetchTask(baseURL, key string, task *model.Task, proxy string) (*http.Response, error) {
+	taskID := task.GetUpstreamTaskID()
 	requestURL := strings.TrimRight(baseURL, "/") + VideoEndpoint + "/" + url.PathEscape(taskID)
 	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
 	if err != nil {
@@ -392,7 +389,7 @@ func (a *TaskAdaptor) FetchTask(baseURL, key string, body map[string]any, proxy 
 	return client.Do(req)
 }
 
-func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
+func (a *TaskAdaptor) ParseTaskResult(task *model.Task, resp *http.Response, respBody []byte) (*relaycommon.TaskInfo, error) {
 	var response responseTask
 	if err := common.Unmarshal(respBody, &response); err != nil {
 		return nil, errors.Wrap(err, "unmarshal task result")
@@ -500,4 +497,13 @@ func stringifySeconds(value interface{}) string {
 	default:
 		return ""
 	}
+}
+
+// ParseResponse adapts the inline submit result to the shared task contract.
+func (a *TaskAdaptor) ParseResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*channel.TaskSubmitResponse, *taskdto.TaskError) {
+	upstreamTaskID, taskData, taskErr := a.DoResponse(c, resp, info)
+	if taskErr != nil {
+		return nil, taskErr
+	}
+	return &channel.TaskSubmitResponse{UpstreamTaskID: upstreamTaskID, TaskData: taskData}, nil
 }

@@ -42,7 +42,7 @@ func TestSoraBuildRequestBodyReturnsReplayablePassThroughBody(t *testing.T) {
 }
 
 func TestParseTaskResultKeepsUnknownStableVideoTaskQueued(t *testing.T) {
-	result, err := (&TaskAdaptor{}).ParseTaskResult([]byte(`{"id":"video-task","status":"unknown"}`))
+	result, err := (&TaskAdaptor{}).ParseTaskResult(nil, nil, []byte(`{"id":"video-task","status":"unknown"}`))
 	require.NoError(t, err)
 	assert.Equal(t, model.TaskStatusQueued, result.Status)
 }

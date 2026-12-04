@@ -1,5 +1,3 @@
-//go:build plugin_tasks
-
 package plugins_test
 
 import "testing"
