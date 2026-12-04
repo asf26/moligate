@@ -47,7 +47,11 @@ func NewStreamScanner(reader io.Reader, bufferSize ...int) *bufio.Scanner {
 	if len(bufferSize) > 0 && bufferSize[0] > 0 {
 		limit = bufferSize[0]
 	}
-	scanner.Buffer(make([]byte, InitialScannerBufferSize), limit)
+	initial := InitialScannerBufferSize
+	if limit < initial {
+		initial = limit
+	}
+	scanner.Buffer(make([]byte, initial), limit)
 	return scanner
 }
 
