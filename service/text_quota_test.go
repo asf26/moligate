@@ -241,9 +241,9 @@ func runFixedPriceAccountingCases(t *testing.T, db, logDB *gorm.DB) {
 						info.ResponsesUsageInfo = &relaycommon.ResponsesUsageInfo{BuiltInTools: map[string]*relaycommon.BuildInToolInfo{"fixed_billing_tool": {CallCount: 1}}}
 					}
 					if tc.realtime {
-						PostWssConsumeQuota(ctx, info, info.OriginModelName, &dto.RealtimeUsage{
+						PostWssConsumeQuota(ctx, info, &dto.RealtimeUsage{
 							InputTokens: tc.usage.PromptTokens, OutputTokens: tc.usage.CompletionTokens, TotalTokens: tc.usage.TotalTokens,
-						}, nil)
+						}, "")
 					} else if tc.audio {
 						PostAudioConsumeQuota(ctx, info, tc.usage, nil)
 					} else {
@@ -1563,9 +1563,9 @@ func TestCalculateTextToolCallSurchargeGeminiFunctionCall(t *testing.T) {
 	assert.Equal(t, 2, summary.ToolSurchargeItems[0].Count)
 	assert.Equal(t, 5.0, summary.ToolSurchargeItems[0].Price)
 
-	other := model.NewLogOther()
+	other := map[string]interface{}{}
 	appendToolSurchargeLogInfo(other, summary.ToolSurchargeItems)
-	assert.Equal(t, summary.ToolSurchargeItems, other.Snapshot()["tool_surcharges"])
+	assert.Equal(t, summary.ToolSurchargeItems, other["tool_surcharges"])
 }
 
 func TestCalculateTextToolCallSurchargeImageGenerationDefaultPrice(t *testing.T) {
@@ -1659,11 +1659,11 @@ func TestAppendToolSurchargeLogInfoWritesOnlyStructuredFields(t *testing.T) {
 		{Name: dto.BuildInToolWebSearch, Count: 2, Price: 10},
 		{Name: dto.BuildInToolImageGeneration, Count: 1, Price: 150},
 	}
-	other := model.NewLogOther()
+	other := map[string]interface{}{}
 
 	appendToolSurchargeLogInfo(other, items)
 
-	fields := other.Snapshot()
+	fields := other
 	assert.Equal(t, items, fields["tool_surcharges"])
 	assert.NotContains(t, fields, "web_search")
 	assert.NotContains(t, fields, "web_search_call_count")

@@ -1,3 +1,5 @@
+//go:build plugin_tasks
+
 package e2e
 
 import (

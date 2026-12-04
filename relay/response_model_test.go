@@ -65,7 +65,7 @@ func TestResponseModelComparisonAndLog(t *testing.T) {
 			var stored struct {
 				ResponseModel *relaycommon.ResponseModel `json:"response_model"`
 			}
-			require.NoError(t, common.UnmarshalJsonStr(other.JSONString(), &stored))
+			require.NoError(t, common.UnmarshalJsonStr(common.GetJsonString(other), &stored))
 			if tc.returned == "" {
 				assert.Nil(t, stored.ResponseModel)
 				return
@@ -74,7 +74,7 @@ func TestResponseModelComparisonAndLog(t *testing.T) {
 			assert.Equal(t, &relaycommon.ResponseModel{
 				RequestedModel: "requested", UpstreamModel: "mapped", ReturnedModel: tc.returned,
 			}, stored.ResponseModel)
-			assert.NotContains(t, other.JSONString(), "mismatch")
+			assert.NotContains(t, common.GetJsonString(other), "mismatch")
 			assert.Equal(t, tc.mismatch, stored.ResponseModel.Mismatch())
 			assert.Equal(t, "mapped", info.UpstreamModelName)
 		})
@@ -106,11 +106,11 @@ func TestResponseModelLogOmitsUnchangedModel(t *testing.T) {
 			info.ObserveResponseModel(tc.returned)
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
 			require.NotNil(t, info.ResponseModel)
-			assert.Equal(t, float64(1), other.Snapshot()["model_ratio"])
+			assert.Equal(t, float64(1), other["model_ratio"])
 			if tc.record {
-				assert.Equal(t, *info.ResponseModel, other.Snapshot()["response_model"])
+				assert.Equal(t, *info.ResponseModel, other["response_model"])
 			} else {
-				assert.NotContains(t, other.Snapshot(), "response_model")
+				assert.NotContains(t, other, "response_model")
 			}
 		})
 	}
@@ -232,7 +232,7 @@ func TestResponseModelHandlersCaptureBeforeConversion(t *testing.T) {
 			assert.Equal(t, &relaycommon.ResponseModel{RequestedModel: "requested", UpstreamModel: "mapped", ReturnedModel: "returned"}, info.ResponseModel)
 			assert.True(t, info.ResponseModel.Mismatch())
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
-			assert.Equal(t, *info.ResponseModel, other.Snapshot()["response_model"])
+			assert.Equal(t, *info.ResponseModel, other["response_model"])
 		})
 	}
 }

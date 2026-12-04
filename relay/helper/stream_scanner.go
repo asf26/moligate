@@ -41,9 +41,13 @@ func getScannerBufferSize() int {
 	return DefaultMaxScannerBufferSize
 }
 
-func NewStreamScanner(reader io.Reader) *bufio.Scanner {
+func NewStreamScanner(reader io.Reader, bufferSize ...int) *bufio.Scanner {
 	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, InitialScannerBufferSize), getScannerBufferSize())
+	limit := getScannerBufferSize()
+	if len(bufferSize) > 0 && bufferSize[0] > 0 {
+		limit = bufferSize[0]
+	}
+	scanner.Buffer(make([]byte, InitialScannerBufferSize), limit)
 	return scanner
 }
 

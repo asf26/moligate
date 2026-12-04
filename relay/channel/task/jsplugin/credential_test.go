@@ -1,3 +1,5 @@
+//go:build plugin_tasks
+
 package jsplugin
 
 import (
@@ -242,7 +244,7 @@ func TestTaskPollingUsesTheSubmittingAccount(t *testing.T) {
 			upstream.requests = nil
 			upstream.mu.Unlock()
 			polled := task("up-"+tc.want, tc.account)
-			resp, err := adaptor.FetchTask(upstream.URL, key, polled, "")
+			resp, err := adaptor.fetchTaskWithTask(upstream.URL, key, polled, "")
 			require.NoError(t, err)
 			defer resp.Body.Close()
 			request := upstream.sent(t, "/tasks/up-"+tc.want)
@@ -253,7 +255,7 @@ func TestTaskPollingUsesTheSubmittingAccount(t *testing.T) {
 			target := upstream.URL + "/tasks/up-" + tc.want + "?account=" + strings.Replace(tc.want, "tok", "acct", 1)
 			assert.Equal(t, signature(tc.want, http.MethodGet, target, ""), request.Header.Get("X-Signature"))
 
-			result, err := adaptor.ParseTaskResult(polled, resp, []byte(`{}`))
+			result, err := adaptor.parseTaskResultForTask(polled, resp, []byte(`{}`))
 			require.NoError(t, err)
 			assert.JSONEq(t, `{"credential":"`+tc.want+`"}`, string(result.PluginState), "the parse hook sees the credential the poll sent")
 		})
@@ -263,7 +265,7 @@ func TestTaskPollingUsesTheSubmittingAccount(t *testing.T) {
 		upstream.mu.Lock()
 		upstream.requests = nil
 		upstream.mu.Unlock()
-		_, err := adaptor.FetchTask(upstream.URL, key, task("up-gone", "gone"), "")
+		_, err := adaptor.fetchTaskWithTask(upstream.URL, key, task("up-gone", "gone"), "")
 		require.Error(t, err)
 		upstream.mu.Lock()
 		defer upstream.mu.Unlock()
@@ -345,7 +347,7 @@ func TestTaskOnlyPluginLoginServesTasks(t *testing.T) {
 
 	task := model.InitTask(constant.TaskPlatform("61"), info)
 	task.PrivateData.UpstreamTaskID = "up-9"
-	resp, err := adaptor.FetchTask(upstream.URL, reloaded.Key, task, "")
+	resp, err := adaptor.fetchTaskWithTask(upstream.URL, reloaded.Key, task, "")
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	assert.Equal(t, "Bearer tok-9", upstream.sent(t, "/tasks/up-9").Header.Get("Authorization"), "the poll carries the login's credential")
@@ -396,7 +398,7 @@ func TestForeignOrMisplacedCredentialsNeverLeave(t *testing.T) {
 				_, err := submitCredentialTask(t, adaptor, info)
 				require.Error(t, err)
 			}
-			_, err := adaptor.FetchTask(upstream.URL, tc.key, &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-1"}}, "")
+			_, err := adaptor.fetchTaskWithTask(upstream.URL, tc.key, &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-1"}}, "")
 			require.Error(t, err)
 			upstream.mu.Lock()
 			defer upstream.mu.Unlock()
@@ -414,7 +416,7 @@ func TestStaticKeysKeepTheirBehavior(t *testing.T) {
 		info := credentialTaskInfo(upstream.URL, "sk-static", channelType)
 		adaptor := New(plugin)
 		adaptor.Init(info)
-		resp, err := adaptor.FetchTask(upstream.URL, "sk-static", &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-" + map[int]string{constant.ChannelTypeTaskPlugin: "61", constant.ChannelTypeNewAPI: "60"}[channelType]}}, "")
+		resp, err := adaptor.fetchTaskWithTask(upstream.URL, "sk-static", &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-" + map[int]string{constant.ChannelTypeTaskPlugin: "61", constant.ChannelTypeNewAPI: "60"}[channelType]}}, "")
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 	}
@@ -471,7 +473,7 @@ func TestExpiringTaskCredentialIsRefreshedFirst(t *testing.T) {
 		adaptor := New(plugin)
 		adaptor.Init(info)
 
-		resp, err := adaptor.FetchTask(upstream.URL, key, &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-b", CredentialAccount: "acct-b"}}, "")
+		resp, err := adaptor.fetchTaskWithTask(upstream.URL, key, &model.Task{PrivateData: model.TaskPrivateData{UpstreamTaskID: "up-b", CredentialAccount: "acct-b"}}, "")
 
 		require.NoError(t, err)
 		_ = resp.Body.Close()

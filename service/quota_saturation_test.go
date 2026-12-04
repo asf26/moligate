@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -34,11 +33,10 @@ func TestAttachQuotaSaturationNestsUnderAdminInfo(t *testing.T) {
 		},
 	}
 
-	other := model.NewLogOther()
-	other.SetPublic("model_price", 0.004)
+	other := map[string]interface{}{"model_price": 0.004}
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	adminInfo, ok := other.Snapshot()["admin_info"].(map[string]any)
+	adminInfo, ok := other["admin_info"].(map[string]any)
 	require.True(t, ok, "admin_info should be created")
 	sat, ok := adminInfo["quota_saturation"].(map[string]any)
 	require.True(t, ok, "quota_saturation should be nested under admin_info")
@@ -78,11 +76,10 @@ func TestAttachQuotaSaturationPreservesExistingAdminInfo(t *testing.T) {
 	relayInfo := &relaycommon.RelayInfo{
 		QuotaClamp: &common.QuotaClamp{Op: "QuotaFromFloat", Kind: common.QuotaClampUnderflow, Clamped: common.MinQuota},
 	}
-	other := model.NewLogOther()
-	other.SetAdmin("admin_username", "root")
+	other := map[string]interface{}{"admin_info": map[string]interface{}{"admin_username": "root"}}
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	adminInfo := other.Snapshot()["admin_info"].(map[string]any)
+	adminInfo := other["admin_info"].(map[string]any)
 	require.Equal(t, "root", adminInfo["admin_username"], "existing admin_info fields preserved")
 	require.NotNil(t, adminInfo["quota_saturation"])
 }
@@ -94,11 +91,10 @@ func TestAttachQuotaSaturationNoClampNoMarker(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(nil)
 
 	relayInfo := &relaycommon.RelayInfo{QuotaClamp: nil}
-	other := model.NewLogOther()
-	other.SetPublic("model_price", 0.004)
+	other := map[string]interface{}{"model_price": 0.004}
 	attachQuotaSaturation(ctx, relayInfo, other)
 
-	_, hasAdmin := other.Snapshot()["admin_info"]
+	_, hasAdmin := other["admin_info"]
 	require.False(t, hasAdmin, "no admin_info should be added when there is no clamp")
 }
 

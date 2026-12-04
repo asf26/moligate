@@ -115,11 +115,12 @@ type failingRealtimeSettler struct {
 	settleErr error
 }
 
-func (s *failingRealtimeSettler) Settle(int) error       { return s.settleErr }
-func (*failingRealtimeSettler) Refund(*gin.Context)      {}
-func (*failingRealtimeSettler) NeedsRefund() bool        { return true }
-func (*failingRealtimeSettler) GetPreConsumedQuota() int { return 50 }
-func (*failingRealtimeSettler) Reserve(int) error        { return nil }
+func (s *failingRealtimeSettler) Settle(int) error              { return s.settleErr }
+func (s *failingRealtimeSettler) ReserveBeforeSubmit(int) error { return nil }
+func (*failingRealtimeSettler) Refund(*gin.Context)             {}
+func (*failingRealtimeSettler) NeedsRefund() bool               { return true }
+func (*failingRealtimeSettler) GetPreConsumedQuota() int        { return 50 }
+func (*failingRealtimeSettler) Reserve(int) error               { return nil }
 
 func TestPostWssConsumeQuotaReturnsSettlementFailureBeforeAccounting(t *testing.T) {
 	truncate(t)

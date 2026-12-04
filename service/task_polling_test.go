@@ -1,3 +1,5 @@
+//go:build plugin_tasks
+
 package service
 
 import (
@@ -74,11 +76,8 @@ func (a *taskPollingFetchAdaptor) initChannelMeta() *relaycommon.ChannelMeta {
 	return a.initInfo.ChannelMeta
 }
 
-func (a *taskPollingFetchAdaptor) FetchTask(_ string, _ string, task *model.Task, _ string) (*http.Response, error) {
-	taskID := ""
-	if task != nil {
-		taskID = task.GetUpstreamTaskID()
-	}
+func (a *taskPollingFetchAdaptor) FetchTask(_ string, _ string, body map[string]any, _ string) (*http.Response, error) {
+	taskID, _ := body["task_id"].(string)
 	if taskID == a.blockTaskID && a.releaseBlock != nil {
 		a.blockOnce.Do(func() {
 			if a.blockStarted != nil {
@@ -116,7 +115,7 @@ func (a *taskPollingFetchAdaptor) FetchTask(_ string, _ string, task *model.Task
 	}, nil
 }
 
-func (a *taskPollingFetchAdaptor) ParseTaskResult(*model.Task, *http.Response, []byte) (*relaycommon.TaskInfo, error) {
+func (a *taskPollingFetchAdaptor) ParseTaskResult([]byte) (*relaycommon.TaskInfo, error) {
 	return &relaycommon.TaskInfo{Status: model.TaskStatusInProgress}, nil
 }
 
@@ -915,7 +914,7 @@ func (a *scriptedPollingAdaptor) FetchTask(string, string, *model.Task, string) 
 	}
 	return &http.Response{StatusCode: code, Body: io.NopCloser(bytes.NewReader(body))}, nil
 }
-func (a *scriptedPollingAdaptor) ParseTaskResult(*model.Task, *http.Response, []byte) (*relaycommon.TaskInfo, error) {
+func (a *scriptedPollingAdaptor) ParseTaskResult([]byte) (*relaycommon.TaskInfo, error) {
 	if a.parseErr != nil {
 		return nil, a.parseErr
 	}

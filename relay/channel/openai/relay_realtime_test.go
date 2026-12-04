@@ -25,6 +25,8 @@ func (*realtimeBillingRecorder) Refund(*gin.Context) {}
 
 func (*realtimeBillingRecorder) NeedsRefund() bool { return false }
 
+func (r *realtimeBillingRecorder) ReserveBeforeSubmit(target int) error { return r.Reserve(target) }
+
 func (r *realtimeBillingRecorder) GetPreConsumedQuota() int { return r.reserved }
 
 func (r *realtimeBillingRecorder) Reserve(target int) error {
