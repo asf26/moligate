@@ -65,6 +65,7 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
     detail: true,
     token: true,
     log: true,
+    audit: true,
     midjourney: true,
     task: true,
     channel_status: false,
@@ -76,6 +77,7 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
     affiliate: true,
     affiliate_cdk: true,
     personal: true,
+    security: true,
   },
   admin: {
     enabled: true,

@@ -57,6 +57,7 @@ SectionPageLayoutBreadcrumb.displayName = 'SectionPageLayout.Breadcrumb'
 export type SectionPageLayoutProps = {
   children: ReactNode
   fixedContent?: boolean
+  stackActionsOnMobile?: boolean
 }
 
 export function SectionPageLayout(props: SectionPageLayoutProps) {
@@ -93,7 +94,13 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
             <div className='mb-2 sm:mb-3'>{breadcrumb}</div>
           )}
           <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:gap-x-4'>
-            <div className='min-w-0 flex-1'>
+            <div
+              className={
+                props.stackActionsOnMobile
+                  ? 'min-w-0 flex-1 max-sm:basis-full'
+                  : 'min-w-0 flex-1'
+              }
+            >
               <h2 className='workspace-page-title truncate text-xl font-semibold tracking-tight sm:text-2xl'>
                 {title}
               </h2>
@@ -104,7 +111,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
               )}
             </div>
             {actions != null && (
-              <div className='workspace-page-actions flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-x-4'>
+              <div className='workspace-page-actions flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-x-4'>
                 {actions}
               </div>
             )}

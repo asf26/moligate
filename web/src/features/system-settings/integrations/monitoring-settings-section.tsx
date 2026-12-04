@@ -211,13 +211,19 @@ export function MonitoringSettingsSection({
   }
 
   return (
-    <SettingsSection title={t('Monitoring & Alerts')}>
+    <SettingsSection title={t('Model performance metrics')}>
       <Form {...form}>
         <SettingsForm onSubmit={form.handleSubmit(onSubmit)}>
           <SettingsPageFormActions
             onSave={form.handleSubmit(onSubmit)}
             isSaving={updateOption.isPending}
           />
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'Collect relay latency and success-rate metrics for the model square.'
+            )}
+          </p>
+
           <div className='grid gap-6 md:grid-cols-2'>
             <FormField
               control={form.control}
@@ -290,15 +296,6 @@ export function MonitoringSettingsSection({
               </FormItem>
             )}
           />
-
-          <div>
-            <h4 className='font-medium'>{t('Model performance metrics')}</h4>
-            <p className='text-muted-foreground mt-1 text-xs'>
-              {t(
-                'Collect relay latency and success-rate metrics for the model square.'
-              )}
-            </p>
-          </div>
 
           <div className='grid grid-cols-1 gap-4 md:grid-cols-4'>
             <FormField

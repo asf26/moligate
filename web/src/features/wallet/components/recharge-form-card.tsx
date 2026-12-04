@@ -24,6 +24,7 @@ import {
   Gift,
   ExternalLink,
   Loader2,
+  Receipt,
   ShieldCheck,
   Trophy,
   WalletCards,
@@ -122,6 +123,7 @@ interface RechargeFormCardProps {
   onWaffoMethodChange?: (method: WaffoPayMethod, index: number) => void
   enableWaffoPancakeTopup?: boolean
   showRedemptionCode?: boolean
+  onOpenBilling?: () => void
 }
 
 export function RechargeFormCard({
@@ -155,6 +157,7 @@ export function RechargeFormCard({
   onWaffoMethodChange,
   enableWaffoPancakeTopup,
   showRedemptionCode = true,
+  onOpenBilling,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
@@ -430,8 +433,21 @@ export function RechargeFormCard({
   return (
     <Card className='wallet-recharge-card gap-0 py-0 shadow-sm'>
       <CardHeader className='wallet-recharge-header border-b p-5 sm:p-6'>
-        <div className='min-w-0'>
-          <CardTitle>{t('Online Recharge')}</CardTitle>
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='min-w-0'>
+            <CardTitle>{t('Online Recharge')}</CardTitle>
+          </div>
+          {onOpenBilling && (
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={onOpenBilling}
+              className='w-full gap-2 sm:w-auto'
+            >
+              <Receipt className='h-4 w-4' />
+              {t('Order History')}
+            </Button>
+          )}
         </div>
       </CardHeader>
       <CardContent className='wallet-recharge-content space-y-5 p-5 sm:space-y-6 sm:p-6'>

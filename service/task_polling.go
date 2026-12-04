@@ -39,6 +39,20 @@ type TaskPollingAdaptor interface {
 // builder for relaycommon.VideoAccountMeta: both the relay entry and the task
 // polling path read the same capability snapshot, so a model can never be
 // accepted on one path and rejected on the other.
+// ReportTaskFunc is injected by main: it hands a task that reached its final
+// state to the request plugins that registered for it.
+var ReportTaskFunc func(task *model.Task)
+
+// BatchTaskResult is one task's outcome from a batched upstream poll.
+type BatchTaskResult struct {
+	TaskInfo   relaycommon.TaskInfo
+	Action     string
+	SubmitTime int64
+	StartTime  int64
+	FinishTime int64
+	Data       any
+}
+
 func VideoAccountRelayMeta(account *model.VideoAccount) *relaycommon.VideoAccountMeta {
 	if account == nil {
 		return nil

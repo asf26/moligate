@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
+	pluginruntime "github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relay/channel"
 	taskminimaxh3 "github.com/QuantumNous/new-api/relay/channel/task/minimax_h3"
 	"github.com/QuantumNous/new-api/relay/channel/task/taskcommon"
@@ -29,6 +30,11 @@ type TaskSubmitResult struct {
 	TaskData       []byte
 	Platform       constant.TaskPlatform
 	Quota          int
+	// PluginState/Immediate exist for callers shared with the plugin task
+	// pipeline; the inline pipeline leaves them empty.
+	PluginState    []byte
+	Immediate      *relaycommon.TaskInfo
+	ClientResponse any
 	//PerCallPrice   types.PriceData
 }
 
@@ -641,4 +647,18 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 		Username:   task.Username,
 		Data:       task.Data,
 	}
+}
+
+// ResolveTaskPluginForPlatform reports the JS task plugin serving a platform.
+// The inline task pipeline does not load plugins, so it always reports none.
+func ResolveTaskPluginForPlatform(generation *pluginruntime.RoutingGeneration, platform constant.TaskPlatform) (*pluginruntime.LoadedPlugin, bool) {
+	_ = generation
+	_ = platform
+	return nil, false
+}
+
+// ApplyOriginTaskAffinity is a no-op for the inline task pipeline, which locks
+// the channel through ResolveOriginTask instead.
+func ApplyOriginTaskAffinity(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskError {
+	return nil
 }

@@ -21,6 +21,7 @@ import { useState, useCallback } from 'react'
 import { toast } from 'sonner'
 
 import { getSelf } from '@/lib/api'
+import { handleServerError } from '@/lib/handle-server-error'
 
 import { redeemTopupCode } from '../api'
 import { formatWalletQuota } from '../lib'
@@ -53,10 +54,10 @@ export function useRedemption() {
         return true
       }
 
-      toast.error(response.message || i18next.t('Redemption failed'))
+      handleServerError(response, i18next.t('Redemption failed'))
       return false
     } catch (_error) {
-      toast.error(i18next.t('Redemption failed'))
+      handleServerError(_error, i18next.t('Redemption failed'))
       return false
     } finally {
       setRedeeming(false)

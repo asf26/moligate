@@ -3,11 +3,13 @@ package service
 import (
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
@@ -118,7 +120,14 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 		adminInfo["local_count_tokens"] = isLocalCountTokens
 	}
 
-	AppendChannelAffinityAdminInfo(ctx, adminInfo)
+	if anyInfo, ok := ctx.Get(ginKeyChannelAffinityLogInfo); ok && anyInfo != nil {
+		if info, ok := anyInfo.(map[string]any); ok {
+			sanitized := cloneStringAnyMap(info)
+			delete(sanitized, "key_hint")
+			anyInfo = sanitized
+		}
+		adminInfo["channel_affinity"] = anyInfo
+	}
 
 	other["admin_info"] = adminInfo
 	appendRequestPath(ctx, relayInfo, other)
@@ -334,5 +343,105 @@ func InjectTieredBillingInfo(other map[string]interface{}, relayInfo *relaycommo
 		if len(result.RequestRules) > 0 {
 			other["request_rules"] = result.RequestRules
 		}
+	}
+}
+
+// AppendRelayLogAdminInfo records operator-only request context that the
+// console shows in the admin block of a consume log.
+func AppendRelayLogAdminInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
+	if ctx == nil || other == nil {
+		return
+	}
+	other.SetAdmin("use_channel", ctx.GetStringSlice("use_channel"))
+	if relayInfo != nil {
+		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
+			other.SetAdmin("billing_model", billingModel)
+		}
+		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
+			other.SetAdmin("conversion_diagnostics", diagnostics)
+		}
+		if relayInfo.ConversionDiagnosticsTruncated() {
+			other.SetAdmin("conversion_diagnostics_truncated", true)
+		}
+		if len(relayInfo.RequestPluginSteps) > 0 {
+			other.SetAdmin("request_plugins", relayInfo.RequestPluginSteps)
+		}
+	}
+	if common.GetContextKeyBool(ctx, constant.ContextKeyChannelIsMultiKey) {
+		other.SetAdmin("is_multi_key", true)
+		other.SetAdmin("multi_key_index", common.GetContextKeyInt(ctx, constant.ContextKeyChannelMultiKeyIndex))
+	}
+	if common.GetContextKeyBool(ctx, constant.ContextKeyLocalCountTokens) {
+		other.SetAdmin("local_count_tokens", true)
+	}
+	AppendChannelAffinityAdminInfo(ctx, other)
+	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
+		other.SetAdmin("request_policy", events)
+	}
+}
+
+// AppendResponseModelLogInfo records the model name the upstream actually used
+// when it differs from the requested one.
+func AppendResponseModelLogInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
+	if relayInfo == nil || relayInfo.ResponseModel == nil || other == nil {
+		return
+	}
+	observation := relayInfo.ResponseModel
+	if observation.ReturnedModel == observation.RequestedModel &&
+		(observation.UpstreamModel == "" || observation.UpstreamModel == observation.RequestedModel) &&
+		(relayInfo.ChannelMeta == nil || !relayInfo.IsModelMapped) {
+		return
+	}
+	other.SetPublic("response_model", *observation)
+}
+
+func appendRequestPluginRecord(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
+	if relayInfo == nil || other == nil || len(relayInfo.RequestPluginRecord) == 0 {
+		return
+	}
+	other.SetPublic("request_plugins", relaycommon.CapRequestPluginRecord(slices.Clone(relayInfo.RequestPluginRecord)))
+}
+
+// AppendRelayLogAdminInfoToMap is the flat-map counterpart of
+// AppendRelayLogAdminInfo for call sites that still build a plain metadata map.
+func AppendRelayLogAdminInfoToMap(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, other map[string]any) {
+	if ctx == nil || other == nil {
+		return
+	}
+	adminInfo, _ := other["admin_info"].(map[string]any)
+	if adminInfo == nil {
+		adminInfo = make(map[string]any)
+		other["admin_info"] = adminInfo
+	}
+	set := func(key string, value any) { adminInfo[key] = value }
+	set("use_channel", ctx.GetStringSlice("use_channel"))
+	if relayInfo != nil {
+		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
+			set("billing_model", billingModel)
+		}
+		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
+			set("conversion_diagnostics", diagnostics)
+		}
+		if relayInfo.ConversionDiagnosticsTruncated() {
+			set("conversion_diagnostics_truncated", true)
+		}
+	}
+	if common.GetContextKeyBool(ctx, constant.ContextKeyChannelIsMultiKey) {
+		set("is_multi_key", true)
+		set("multi_key_index", common.GetContextKeyInt(ctx, constant.ContextKeyChannelMultiKeyIndex))
+	}
+	if common.GetContextKeyBool(ctx, constant.ContextKeyLocalCountTokens) {
+		set("local_count_tokens", true)
+	}
+	if anyInfo, ok := ctx.Get(ginKeyChannelAffinityLogInfo); ok && anyInfo != nil {
+		if info, ok := anyInfo.(map[string]any); ok {
+			sanitized := cloneStringAnyMap(info)
+			delete(sanitized, "key_hint")
+			anyInfo = sanitized
+		}
+		set("channel_affinity", anyInfo)
+	}
+	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
+		set("request_policy", events)
 	}
 }

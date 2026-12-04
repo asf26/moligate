@@ -418,3 +418,9 @@ func GetAndValidateGeminiBatchEmbeddingRequest(c *gin.Context) (*dto.GeminiBatch
 	}
 	return request, nil
 }
+
+// ExceedsMaxTokensLimit exposes the token-bound check to relay handlers that
+// settle responses before the request reaches the shared validators.
+func ExceedsMaxTokensLimit(values ...*uint) bool {
+	return exceedsMaxTokensLimit(values...)
+}

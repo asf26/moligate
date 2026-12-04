@@ -16,166 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useCallback } from 'react'
 
-import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
+import { DEFAULT_LOGO } from '@/lib/constants'
 import { applyFaviconToDom } from '@/lib/dom-utils'
-import {
-  useSystemConfigStore,
-  type CurrencyConfig,
-  type CurrencyDisplayType,
-  type SystemConfig,
-  DEFAULT_CURRENCY_CONFIG,
-  DEFAULT_QQ_GROUP_CONFIG,
-  DEFAULT_WECHAT_GROUP_CONFIG,
-  DEFAULT_ASSISTANT_CONFIG,
-} from '@/stores/system-config-store'
+import { ensureStatus } from '@/lib/status-query'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 interface UseSystemConfigOptions {
   /** Automatically fetch config from backend (use only in root component) */
   autoLoad?: boolean
 }
 
-interface StatusApiResponse {
-  success: boolean
-  data: {
-    system_name?: string
-    logo?: string
-    footer_html?: string
-    demo_site_enabled?: boolean
-    display_token_stat_enabled?: boolean
-    display_in_currency?: boolean
-    quota_display_type?: CurrencyDisplayType
-    quota_per_unit?: number
-    usd_exchange_rate?: number
-    custom_currency_symbol?: string
-    custom_currency_exchange_rate?: number
-    qq_group_enabled?: boolean
-    qq_group_number?: string
-    qq_group_qrcode_url_light?: string
-    qq_group_qrcode_url_dark?: string
-    wechat_group_enabled?: boolean
-    wechat_group_qrcode_url_light?: string
-    wechat_group_qrcode_url_dark?: string
-    assistant_version?: string
-    assistant_force_update?: boolean
-    assistant_release_notes?: string
-    assistant_mac_download_url?: string
-    assistant_mac_signature?: string
-    assistant_win_download_url?: string
-    assistant_win_signature?: string
-    assistant_published_at?: number
-  }
-}
-
-function toNumber(value: unknown, fallback: number): number {
-  if (typeof value === 'number' && !Number.isNaN(value)) return value
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    if (!Number.isNaN(parsed)) return parsed
-  }
-  return fallback
-}
-
-/**
- * Map `/api/status` response data to our persisted system config structure
- */
-export function mapStatusDataToConfig(
-  data: StatusApiResponse['data'] | undefined
-): Partial<SystemConfig> {
-  if (!data) return {}
-
-  const quotaDisplayType =
-    (data.quota_display_type as CurrencyDisplayType | undefined) ??
-    DEFAULT_CURRENCY_CONFIG.quotaDisplayType
-
-  const currency: CurrencyConfig = {
-    displayInCurrency:
-      data.display_in_currency ?? DEFAULT_CURRENCY_CONFIG.displayInCurrency,
-    quotaDisplayType,
-    quotaPerUnit: toNumber(
-      data.quota_per_unit,
-      DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-    ),
-    usdExchangeRate: toNumber(
-      data.usd_exchange_rate,
-      DEFAULT_CURRENCY_CONFIG.usdExchangeRate
-    ),
-    customCurrencySymbol:
-      data.custom_currency_symbol?.trim() ||
-      DEFAULT_CURRENCY_CONFIG.customCurrencySymbol,
-    customCurrencyExchangeRate: toNumber(
-      data.custom_currency_exchange_rate,
-      DEFAULT_CURRENCY_CONFIG.customCurrencyExchangeRate
-    ),
-  }
-
-  return {
-    systemName: data.system_name || DEFAULT_SYSTEM_NAME,
-    logo: data.logo || DEFAULT_LOGO,
-    footerHtml: data.footer_html,
-    demoSiteEnabled: data.demo_site_enabled,
-    displayTokenStatEnabled: data.display_token_stat_enabled,
-    currency,
-    qqGroup: {
-      enabled: data.qq_group_enabled ?? DEFAULT_QQ_GROUP_CONFIG.enabled,
-      number: data.qq_group_number?.trim() ?? DEFAULT_QQ_GROUP_CONFIG.number,
-      qrcodeUrlLight:
-        data.qq_group_qrcode_url_light?.trim() ??
-        DEFAULT_QQ_GROUP_CONFIG.qrcodeUrlLight,
-      qrcodeUrlDark:
-        data.qq_group_qrcode_url_dark?.trim() ??
-        DEFAULT_QQ_GROUP_CONFIG.qrcodeUrlDark,
-    },
-    wechatGroup: {
-      enabled: data.wechat_group_enabled ?? DEFAULT_WECHAT_GROUP_CONFIG.enabled,
-      qrcodeUrlLight:
-        data.wechat_group_qrcode_url_light?.trim() ??
-        DEFAULT_WECHAT_GROUP_CONFIG.qrcodeUrlLight,
-      qrcodeUrlDark:
-        data.wechat_group_qrcode_url_dark?.trim() ??
-        DEFAULT_WECHAT_GROUP_CONFIG.qrcodeUrlDark,
-    },
-    assistant: {
-      version:
-        data.assistant_version?.trim() ?? DEFAULT_ASSISTANT_CONFIG.version,
-      forceUpdate:
-        data.assistant_force_update ?? DEFAULT_ASSISTANT_CONFIG.forceUpdate,
-      releaseNotes:
-        data.assistant_release_notes?.trim() ??
-        DEFAULT_ASSISTANT_CONFIG.releaseNotes,
-      macDownloadUrl:
-        data.assistant_mac_download_url?.trim() ??
-        DEFAULT_ASSISTANT_CONFIG.macDownloadUrl,
-      macSignature:
-        data.assistant_mac_signature?.trim() ??
-        DEFAULT_ASSISTANT_CONFIG.macSignature,
-      winDownloadUrl:
-        data.assistant_win_download_url?.trim() ??
-        DEFAULT_ASSISTANT_CONFIG.winDownloadUrl,
-      winSignature:
-        data.assistant_win_signature?.trim() ??
-        DEFAULT_ASSISTANT_CONFIG.winSignature,
-      publishedAt: toNumber(
-        data.assistant_published_at,
-        DEFAULT_ASSISTANT_CONFIG.publishedAt
-      ),
-    },
-  }
-}
-
-// Fetch system config from API
-async function fetchSystemConfig(): Promise<Partial<SystemConfig>> {
-  const response = await fetch('/api/status')
-  if (!response.ok) throw new Error('Failed to fetch status')
-
-  const data: StatusApiResponse = await response.json()
-  if (!data.success) throw new Error('API returned error')
-
-  return mapStatusDataToConfig(data.data)
-}
-
-// Preload image and return cleanup function
+/** Preload an image, returning a cleanup that detaches the pending handlers. */
 function preloadImage(
   src: string,
   onLoad: () => void,
@@ -205,28 +59,24 @@ function preloadImage(
  */
 export function useSystemConfig(options: UseSystemConfigOptions = {}) {
   const { autoLoad = false } = options
-  const {
-    config,
-    loading,
-    loadedLogoUrl,
-    setConfig,
-    setLoadedLogoUrl,
-    setLoading,
-  } = useSystemConfigStore()
+  const queryClient = useQueryClient()
+  const { config, loading, loadedLogoUrl, setLoadedLogoUrl, setLoading } =
+    useSystemConfigStore()
 
-  // Load config from backend
+  // Load config from backend via the shared `/api/status` cache.
+  // `ensureStatus` writes the mapped config into this store itself, so there is
+  // no second request and no second mapping path here.
   const loadConfig = useCallback(async () => {
     try {
       setLoading(true)
-      const newConfig = await fetchSystemConfig()
-      setConfig(newConfig)
+      await ensureStatus(queryClient)
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to load system config:', error)
     } finally {
       setLoading(false)
     }
-  }, [setConfig, setLoading])
+  }, [queryClient, setLoading])
 
   useEffect(() => {
     if (autoLoad) loadConfig()

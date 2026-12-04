@@ -19,7 +19,7 @@ import (
 
 // LogTaskConsumption 记录任务消费日志和统计信息（仅记录，不涉及实际扣费）。
 // 实际扣费已由 BillingSession（PreConsumeBilling + SettleBilling）完成。
-func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
+func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, _ ...*model.Task) {
 	tokenName := c.GetString("token_name")
 	logContent := fmt.Sprintf("操作 %s", info.Action)
 	// 支持任务仅按次计费
@@ -63,10 +63,10 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		ModelName: info.OriginModelName,
 		TokenName: tokenName,
 		Quota:     info.PriceData.Quota,
-		Content:   logContent,
+		Content:   LogMessagesFromText(logContent),
 		TokenId:   info.TokenId,
 		Group:     info.UsingGroup,
-		Other:     other,
+		Other:     LogOtherFromMap(other),
 	})
 	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
 	if info.ChannelId > 0 {
@@ -264,13 +264,13 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
 		UserId:    task.UserId,
 		LogType:   model.LogTypeRefund,
-		Content:   "",
+		Content:   LogMessagesFromText(""),
 		ChannelId: task.ChannelId,
 		ModelName: taskModelName(task),
 		Quota:     quota,
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
-		Other:     other,
+		Other:     LogOtherFromMap(other),
 	})
 
 	// 5. 资金退款完成后再清除持久化标记。
@@ -346,13 +346,13 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
 		UserId:    task.UserId,
 		LogType:   logType,
-		Content:   reason,
+		Content:   LogMessagesFromText(reason),
 		ChannelId: task.ChannelId,
 		ModelName: taskModelName(task),
 		Quota:     logQuota,
 		TokenId:   task.PrivateData.TokenId,
 		Group:     task.Group,
-		Other:     other,
+		Other:     LogOtherFromMap(other),
 		NodeName:  task.PrivateData.NodeName,
 	})
 }

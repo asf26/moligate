@@ -42,6 +42,9 @@ import {
 } from '@/features/auth/constants'
 import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
 import { useCountdown } from '@/hooks/use-countdown'
+import { handleServerError } from '@/lib/handle-server-error'
+import { AuthOperationError } from '@/lib/secure-verification'
+import { createServerError } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 export function ForgotPasswordForm({
@@ -88,15 +91,22 @@ export function ForgotPasswordForm({
         setMessage({ type: 'success', text: successMessage })
         toast.success(successMessage)
       } else {
+      } else {
         const errorMessage = res?.message || t('Failed to send reset email')
         setMessage({ type: 'error', text: errorMessage })
-        toast.error(errorMessage)
+        handleServerError(
+          createServerError(res, t('Failed to send reset email'))
+        )
       }
-    } catch (error) {
+    } catch (_error) {
       const errorMessage =
-        error instanceof Error ? error.message : t('Failed to send reset email')
+        _error instanceof Error
+          ? _error.message
+          : t('Failed to send reset email')
       setMessage({ type: 'error', text: errorMessage })
-      toast.error(errorMessage)
+      handleServerError(
+        AuthOperationError.from(_error, t('Failed to send reset email'))
+      )
     } finally {
       setIsLoading(false)
     }
