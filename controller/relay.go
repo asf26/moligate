@@ -597,6 +597,11 @@ func RelayTaskPluginEndpoint(c *gin.Context, fallback gin.HandlerFunc) {
 }
 
 func RelayTaskFetch(c *gin.Context) {
+	// 专属视频账号的 GET /v1/videos/:id 不经过渠道分发中间件，
+	// 这里补上查询模式，避免落到 invalid_relay_mode。
+	if _, ok := c.Get("relay_mode"); !ok && c.Request.Method == http.MethodGet && strings.Contains(c.Request.URL.Path, "/videos/") {
+		c.Set("relay_mode", relayconstant.RelayModeVideoFetchByID)
+	}
 	relayInfo, err := relaycommon.GenRelayInfo(c, types.RelayFormatTask, nil, nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, &taskdto.TaskError{

@@ -133,6 +133,10 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	if relayInfo != nil && len(relayInfo.RequestPluginSteps) > 0 {
 		adminInfo["request_plugins"] = relayInfo.RequestPluginSteps
 	}
+	if relayInfo != nil && len(relayInfo.RequestPluginRecord) > 0 {
+		// 用户侧只看改了什么；实例 ID、规则 ID 留在 admin_info。
+		other["request_plugins"] = relaycommon.CapRequestPluginRecord(slices.Clone(relayInfo.RequestPluginRecord))
+	}
 	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
 		adminInfo["request_policy"] = events
 	}
@@ -434,6 +438,10 @@ func AppendRelayLogAdminInfoToMap(ctx *gin.Context, relayInfo *relaycommon.Relay
 	}
 	set := func(key string, value any) { adminInfo[key] = value }
 	set("use_channel", ctx.GetStringSlice("use_channel"))
+	if relayInfo != nil && len(relayInfo.RequestPluginRecord) > 0 {
+		// 用户侧只看改了什么；实例 ID、规则 ID 留在 admin_info。
+		other["request_plugins"] = relaycommon.CapRequestPluginRecord(slices.Clone(relayInfo.RequestPluginRecord))
+	}
 	if relayInfo != nil {
 		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
 			set("billing_model", billingModel)
