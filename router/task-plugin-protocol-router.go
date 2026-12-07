@@ -18,6 +18,9 @@ func SetTaskPluginProtocolRouter(router *gin.Engine) {
 				if err != nil {
 					panic(err)
 				}
+				if routeRegistered(router, method, operation.Path) {
+					continue
+				}
 				router.Handle(method, operation.Path, handlers...)
 			}
 		}

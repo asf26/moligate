@@ -55,6 +55,17 @@ var reservedRouteNamespaces = []string{
 	"/task-plugins",
 	"/usage-logs",
 	"/users",
+	"/affiliate-cdk",
+	"/channel-status",
+	"/canvas",
+	"/affiliate-commissions",
+	"/subscription-usage",
+	"/enterprise-billing",
+	"/video-accounts",
+	"/channel-monitors",
+	"/affiliate",
+	"/orders",
+	"/subscription-plans",
 	"/wallet",
 }
 

@@ -3,6 +3,7 @@ package router
 import (
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -12,23 +13,24 @@ func SetVideoRouter(router *gin.Engine) {
 	videoSharedRouter.Use(middleware.RouteTag("relay"))
 	videoSharedRouter.Use(middleware.TokenAuth())
 	videoSharedRouter.Use(middleware.SystemPerformanceCheck())
-	videoSharedRouter.POST(
-		"/video/generations",
-		middleware.PinTaskPluginEndpoint(),
-		middleware.TaskPluginEndpointOnly(middleware.ModelRequestRateLimit()),
-		middleware.PrepareTaskPluginEndpoint(),
-		middleware.Distribute(),
-		func(c *gin.Context) {
-			controller.RelayTaskPluginEndpoint(c, controller.RelayTask)
-		},
-	)
+	if !routeRegistered(router, http.MethodPost, "/v1/video/generations") {
+		videoSharedRouter.POST(
+			"/video/generations",
+			middleware.PinTaskPluginEndpoint(),
+			middleware.TaskPluginEndpointOnly(middleware.ModelRequestRateLimit()),
+			middleware.PrepareTaskPluginEndpoint(),
+			middleware.Distribute(),
+			func(c *gin.Context) {
+				controller.RelayTaskPluginEndpoint(c, controller.RelayTask)
+			},
+		)
+	}
 
 	legacyVideoRouter := router.Group("/v1")
 	legacyVideoRouter.Use(middleware.RouteTag("relay"))
 	legacyVideoRouter.Use(middleware.TokenAuth(), middleware.Distribute())
 	{
 		legacyVideoRouter.POST("/videos/media", controller.UploadStableVideoMedia)
-		legacyVideoRouter.POST("/video/generations", controller.RelayTask)
 		legacyVideoRouter.GET("/video/generations/:task_id", controller.RelayTaskFetch)
 		legacyVideoRouter.POST("/videos/:video_id/remix", controller.RelayTask)
 	}
@@ -44,7 +46,11 @@ func SetVideoRouter(router *gin.Engine) {
 	videoAccountRouter.Use(middleware.RouteTag("relay"))
 	videoAccountRouter.Use(middleware.TokenOrUserAuth(), middleware.DisableCache())
 	{
-		videoAccountRouter.POST("/videos", middleware.VideoAccountDistribute(), controller.RelayTask)
-		videoAccountRouter.GET("/videos/:task_id", controller.RelayTaskFetch)
+		if !routeRegistered(router, http.MethodPost, "/v1/videos") {
+			videoAccountRouter.POST("/videos", middleware.VideoAccountDistribute(), controller.RelayTask)
+		}
+		if !routeRegistered(router, http.MethodGet, "/v1/videos/:task_id") {
+			videoAccountRouter.GET("/videos/:task_id", controller.RelayTaskFetch)
+		}
 	}
 }
