@@ -266,6 +266,10 @@ func CalcOpenRouterCacheCreateTokens(usage dto.Usage, priceData types.PriceData)
 }
 
 func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []*common.Message) {
+	// 上游可能完全不报用量；按次档仍要结算，因此补一个空用量再建参数。
+	if usage == nil {
+		usage = &dto.Usage{}
+	}
 
 	var tieredUsedVars map[string]bool
 	if snap := relayInfo.TieredBillingSnapshot; snap != nil {
@@ -325,8 +329,9 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	}
 
 	// record all the consume log even if quota is 0
-	if totalTokens == 0 && !usePrice {
+	if totalTokens == 0 && !usePrice && !tieredOk {
 		// 按 token 计费且上游没报用量：视为上游出错，不扣费，但要把预扣退回。
+		// tiered 表达式已经算出结果时不受影响（按次档不需要 token）。
 		quota = 0
 		logContent += "（可能是上游超时）"
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, "+

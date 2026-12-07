@@ -64,6 +64,9 @@ type textQuotaSummary struct {
 	AudioInputPrice        float64
 	ToolSurchargeItems     []ToolSurchargeItem
 	ToolCallSurchargeQuota decimal.Decimal
+	// FixedPriceBilling marks a request settled on a per-request tier, which
+	// is billable even when the upstream reported no tokens at all.
+	FixedPriceBilling bool
 }
 
 // hasBillableUsage reports whether this request should incur any charge.
@@ -71,6 +74,9 @@ type textQuotaSummary struct {
 // surcharge (e.g. /v1/alpha/search returns no usage but bills one web_search
 // call), so token count alone is not sufficient to decide.
 func (s *textQuotaSummary) hasBillableUsage() bool {
+	if s.FixedPriceBilling {
+		return true
+	}
 	return s.TotalTokens > 0 || !s.ToolCallSurchargeQuota.IsZero()
 }
 
@@ -407,7 +413,13 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	var tieredResult *billingexpr.TieredResult
 	tieredBillingApplied := false
-	if originUsage != nil {
+	// 上游通常在结算前补上缺失用量；表达式含 fixed/tier 时用同一份提示词估算，
+	// 让条件和可能的 token 档仍然能跑。
+	if snap := relayInfo.TieredBillingSnapshot; billingUsage == nil && snap != nil &&
+		billingexpr.UsesFixedPricingByHash(snap.ExprString, snap.ExprHash) {
+		billingUsage = &dto.Usage{PromptTokens: summary.PromptTokens, CompletionTokens: summary.CompletionTokens, TotalTokens: summary.TotalTokens}
+	}
+	if relayInfo.TieredBillingSnapshot != nil && billingUsage != nil {
 		var tieredUsedVars map[string]bool
 		if snap := relayInfo.TieredBillingSnapshot; snap != nil {
 			tieredUsedVars = billingexpr.UsedVars(snap.ExprString)
@@ -439,7 +451,11 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 
 	// 按次/固定价由请求本身定价，上游缺用量也要扣费：只要算出额度就算有计费用量。
-	billableUsage := summary.hasBillableUsage() || relayInfo.PriceData.UsePrice || summary.Quota > 0
+	// 走阶梯表达式且成功匹配到档位，就说明这次请求有可计费口径（含 0 价档）。
+	if tieredBillingApplied && tieredResult != nil {
+		summary.FixedPriceBilling = isFixedPriceSettlement(relayInfo, tieredResult)
+	}
+	billableUsage := summary.hasBillableUsage() || relayInfo.PriceData.UsePrice
 	if !billableUsage {
 		extraContent = append(extraContent, common.NewMessage("上游没有返回计费信息，无法扣费（可能是上游超时）"))
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))

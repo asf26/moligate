@@ -367,9 +367,40 @@ func InjectTieredBillingInfo(other map[string]interface{}, relayInfo *relaycommo
 	other["billing_mode"] = "tiered_expr"
 	other["expr_b64"] = base64.StdEncoding.EncodeToString([]byte(snap.ExprString))
 	if result != nil {
+		// 只有按量档才有可展示的计费 token 快照。
+		if tokens := result.BillingTokens; tokens != nil && result.BillingUnit == billingexpr.BillingUnitToken {
+			other["image_cache_tokens"] = tokens.ImgCR
+			other["billing_tokens"] = map[string]float64{
+				"p": tokens.P, "c": tokens.C, "len": tokens.Len,
+				"cr": tokens.CR, "cc": tokens.CC, "cc1h": tokens.CC1h, "cc12h": tokens.CC12h,
+				"img": tokens.Img, "img_cr": tokens.ImgCR, "img_o": tokens.ImgO,
+				"ai": tokens.AI, "ao": tokens.AO,
+			}
+		}
+		if result.ImageCount != nil {
+			other["image_count"] = *result.ImageCount
+		}
 		other["matched_tier"] = result.MatchedTier
+		if result.BillingUnit != "" {
+			other["billing_unit"] = result.BillingUnit
+		}
+		if result.FixedPrice != nil {
+			other["fixed_price"] = *result.FixedPrice
+		}
 		if len(result.RequestRules) > 0 {
 			other["request_rules"] = result.RequestRules
+		}
+		return
+	}
+	// 表达式求值失败时退回预估档位，保留管理员可读的定价依据。
+	if snap.EstimatedBillingUnit != "" {
+		if snap.EstimatedImageCount != nil {
+			other["image_count"] = *snap.EstimatedImageCount
+		}
+		other["matched_tier"] = snap.EstimatedTier
+		other["billing_unit"] = snap.EstimatedBillingUnit
+		if snap.EstimatedFixedPrice != nil {
+			other["fixed_price"] = *snap.EstimatedFixedPrice
 		}
 	}
 }
@@ -476,4 +507,13 @@ func AppendRelayLogAdminInfoToMap(ctx *gin.Context, relayInfo *relaycommon.Relay
 	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
 		set("request_policy", events)
 	}
+}
+
+// snapshotRequestPrice reports the per-request price charged on the request
+// tier, so the log can show what a single call cost.
+func snapshotRequestPrice(result *billingexpr.TieredResult) (float64, bool) {
+	if result != nil && result.BillingUnit == billingexpr.BillingUnitRequest && result.FixedPrice != nil {
+		return *result.FixedPrice, true
+	}
+	return 0, false
 }
