@@ -554,6 +554,7 @@ type GeminiChatPromptFeedback struct {
 
 type GeminiChatResponse struct {
 	Candidates       []GeminiChatCandidate     `json:"candidates"`
+	ModelVersion     string                    `json:"modelVersion,omitempty"`
 	PromptFeedback   *GeminiChatPromptFeedback `json:"promptFeedback,omitempty"`
 	UsageMetadata    GeminiUsageMetadata       `json:"usageMetadata"`
 	HasUsageMetadata bool                      `json:"-"`
@@ -568,6 +569,7 @@ type GeminiChatResponse struct {
 func (r *GeminiChatResponse) UnmarshalJSON(data []byte) error {
 	var aux struct {
 		Candidates     []GeminiChatCandidate     `json:"candidates"`
+		ModelVersion   string                    `json:"modelVersion,omitempty"`
 		PromptFeedback *GeminiChatPromptFeedback `json:"promptFeedback,omitempty"`
 		UsageMetadata  *GeminiUsageMetadata      `json:"usageMetadata"`
 	}
@@ -575,6 +577,7 @@ func (r *GeminiChatResponse) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	r.Candidates = aux.Candidates
+	r.ModelVersion = aux.ModelVersion
 	r.PromptFeedback = aux.PromptFeedback
 	r.HasUsageMetadata = aux.UsageMetadata != nil
 	if aux.UsageMetadata != nil {

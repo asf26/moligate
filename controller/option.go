@@ -11,6 +11,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
@@ -241,7 +242,16 @@ func validateBillingExprOption(value string) error {
 		if expr == "" {
 			continue
 		}
-		if err := billing_setting.SmokeTestExpr(expr); err != nil {
+		// 走与保存定价时相同的校验：能识别渠道别名与插件 usage schema。
+		err := model.ValidateModelPricing(name, model.PricingValues{
+			"billing_setting.billing_expr": expr,
+		})
+		// 不读 u() 的是普通对话表达式，仍要跑一遍对话量纲的冒烟向量，
+		// 否则 cc12h 这类未定义变量要到计费时才炸。
+		if err == nil && len(billingexpr.UsedUsageKeys(expr)) == 0 {
+			err = billing_setting.SmokeTestExpr(expr)
+		}
+		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s：%v", name, err))
 		}
 	}

@@ -127,6 +127,7 @@ func GeminiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, r
 		return true
 	}
 	sendChunk := func(chunk *dto.GeminiChatResponse) bool {
+		info.ObserveResponseModel(chunk.ModelVersion)
 		results, err := service.ConvertStreamResponseChunk(c, info, state, chunk)
 		if err != nil {
 			if failResponsesStream(err) {

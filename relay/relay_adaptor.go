@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/QuantumNous/new-api/constant"
@@ -201,4 +202,84 @@ func GetTaskAdaptorForInfo(platform constant.TaskPlatform, info *relaycommon.Rel
 		return &taskminimaxh3.TaskAdaptor{}
 	}
 	return GetTaskAdaptor(platform)
+}
+
+// taskPluginKeys maps the legacy channel-derived platforms onto the plugin key
+// that serves them, so both naming schemes resolve to the same plugin.
+var taskPluginKeys = map[constant.TaskPlatform]string{
+	constant.TaskPlatformSuno:                                            "sunoapi",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeAli)):         "alibaba",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeKling)):       "kling",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeJimeng)):      "jimeng",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeVidu)):        "vidu",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeDoubaoVideo)): "doubao",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeVolcEngine)):  "doubao",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeGemini)):      "google",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeMiniMax)):     "hailuo",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeSora)):        "sora",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeOpenAI)):      "sora",
+	constant.TaskPlatform(strconv.Itoa(constant.ChannelTypeVertexAi)):    "vertex-ai",
+}
+
+// ResolveTaskPluginForPlatform reports the JS task plugin serving a platform.
+func ResolveTaskPluginForPlatform(generation *jspluginruntime.RoutingGeneration, platform constant.TaskPlatform) (*jspluginruntime.LoadedPlugin, bool) {
+	if generation == nil {
+		return nil, false
+	}
+	if key, ok := taskPluginKeys[platform]; ok {
+		if plugin, found := generation.Get(key); found {
+			return plugin, true
+		}
+	}
+	return generation.Get(string(platform))
+}
+
+// TaskPlatformUnavailableError explains why no adaptor serves the platform:
+// the task-plugin system is switched off, the resolved plugin is disabled,
+// or the platform simply names nothing. The distinction is user-actionable,
+// so it must survive into the client-facing message.
+func TaskPlatformUnavailableError(platform constant.TaskPlatform) (string, string) {
+	if !jspluginruntime.DefaultRegistry.Enabled() {
+		return "task_plugin_system_disabled", "the task plugin system is disabled on this gateway"
+	}
+	key := string(platform)
+	if mapped, ok := taskPluginKeys[platform]; ok {
+		key = mapped
+	}
+	for _, meta := range jspluginruntime.DefaultRegistry.Snapshot().Factory {
+		if meta.Key == key {
+			return "task_plugin_disabled", fmt.Sprintf("task plugin %q is disabled on this gateway", key)
+		}
+	}
+	return "invalid_api_platform", fmt.Sprintf("invalid api platform: %s", platform)
+}
+
+// getTaskAdaptorForRequest prefers the plugin pinned by the declarative or
+// shared-endpoint router, then falls back to the inline adaptors this fork
+// ships for its own video platforms.
+func getTaskAdaptorForRequest(c *gin.Context, platform constant.TaskPlatform) (constant.TaskPlatform, channel.TaskAdaptor) {
+	if c != nil {
+		for _, key := range []string{jspluginruntime.ContextKeyPinnedPlugin, jspluginruntime.ContextKeyPinnedEndpoint, jspluginruntime.ContextKeyPinnedRoute} {
+			value, exists := c.Get(key)
+			if !exists {
+				continue
+			}
+			switch pinned := value.(type) {
+			case jspluginruntime.PinnedPlugin:
+				if pinned.Plugin != nil {
+					return constant.TaskPlatform(pinned.Plugin.Meta.Key), taskjsplugin.New(pinned.Plugin)
+				}
+			case jspluginruntime.PinnedEndpoint:
+				if pinned.Plugin != nil {
+					return constant.TaskPlatform(pinned.Plugin.Meta.Key), taskjsplugin.New(pinned.Plugin)
+				}
+			case jspluginruntime.PinnedRoute:
+				if pinned.Plugin != nil {
+					return constant.TaskPlatform(pinned.Plugin.Meta.Key), taskjsplugin.New(pinned.Plugin)
+				}
+			}
+			return platform, nil
+		}
+	}
+	return platform, GetTaskAdaptor(platform)
 }

@@ -377,6 +377,11 @@ func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, promptT
 		return hosttypes.PriceData{}, fmt.Errorf("model %s is configured as tiered_expr but has no billing expression", info.OriginModelName)
 	}
 
+	// u() 是任务插件上报的用量事实，普通对话请求读不到，必须在定价前拒绝。
+	if len(billingexpr.UsedUsageKeys(exprStr)) > 0 {
+		return hosttypes.PriceData{}, fmt.Errorf("model %s: a task usage expression cannot price a chat request", info.OriginModelName)
+	}
+
 	estimatedCompletionTokens := meta.MaxTokens
 	if estimatedCompletionTokens == 0 && groupRatioInfo.GroupRatio != 0 {
 		estimatedCompletionTokens = defaultTieredPreConsumeMaxTokens

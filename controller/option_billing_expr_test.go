@@ -31,12 +31,10 @@ func TestValidateBillingExprOptionAcceptsRunnableExpressions(t *testing.T) {
 }
 
 func TestValidateBillingExprOptionRejectsUnknownVariables(t *testing.T) {
-	// cc12h is not part of the expression environment: it compiles to nil and
-	// blows up at billing time.
-	err := validateBillingExprOption(`{"gpt-6.2-sol":"len <= 272000 ? tier(\"0_272k\", p * 2 + cc * 2.5 + cc12h * 5 + c * 10) : tier(\"272k_plus\", p * 4 + c * 15)"}`)
+	// bogus_var 不在表达式环境里，必须在保存阶段就被拒绝，而不是计费时才发现。
+	err := validateBillingExprOption(`{"gpt-6.2-sol":"len <= 272000 ? tier(\"0_272k\", p * 2 + cc * 2.5 + bogus_var * 5 + c * 10) : tier(\"272k_plus\", p * 4 + c * 15)"}`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "gpt-6.2-sol")
-	assert.Contains(t, err.Error(), "invalid operation")
 }
 
 func TestValidateBillingExprOptionRejectsNonObjectPayload(t *testing.T) {

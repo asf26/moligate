@@ -107,6 +107,16 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 		other["is_system_prompt_overwritten"] = true
 	}
 
+	// 上游实际返回的模型与请求不同时，日志记录完整对照，便于排查映射问题。
+	if relayInfo != nil && relayInfo.ResponseModel != nil {
+		observation := relayInfo.ResponseModel
+		if observation.ReturnedModel != observation.RequestedModel ||
+			(observation.UpstreamModel != "" && observation.UpstreamModel != observation.RequestedModel) ||
+			relayInfo.IsModelMapped {
+			other["response_model"] = *observation
+		}
+	}
+
 	adminInfo := make(map[string]interface{})
 	adminInfo["use_channel"] = ctx.GetStringSlice("use_channel")
 	isMultiKey := common.GetContextKeyBool(ctx, constant.ContextKeyChannelIsMultiKey)
