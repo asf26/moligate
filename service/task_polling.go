@@ -122,8 +122,8 @@ func sweepTimedOutTasks(ctx context.Context) {
 		return
 	}
 
-	reason := fmt.Sprintf("任务超时（%d分钟）", constant.TaskTimeoutMinutes)
-	legacyReason := "任务超时（旧系统遗留任务，不进行退款，请联系管理员）"
+	reason := "Task timed out"
+	legacyReason := "Task timed out (a task left by the old system is not refunded; contact the administrator)"
 	now := time.Now().Unix()
 	timedOutCount := 0
 
@@ -476,6 +476,7 @@ func updateVideoTasks(ctx context.Context, platform constant.TaskPlatform, chann
 		}
 	} else {
 		cacheGetChannel, err = model.CacheGetChannel(channelId)
+		logger.LogInfo(ctx, fmt.Sprintf("DEBUG fetched channel=%v err=%v", cacheGetChannel, err))
 	}
 	if err != nil {
 		// Collect DB primary key IDs for bulk update (taskIds are upstream IDs, not task_id column values)
@@ -499,14 +500,23 @@ func updateVideoTasks(ctx context.Context, platform constant.TaskPlatform, chann
 	if adaptor == nil {
 		return fmt.Errorf("video adaptor not found")
 	}
-	info := &relaycommon.RelayInfo{}
-	if platform == constant.TaskPlatformVideoCTMoai {
+	// RelayInfo 内嵌 *ChannelMeta，所有字段先写到 channelMeta，最后再挂上去，
+	// 否则读取 info.XXX 会解引用空指针。
+	channelMeta := &relaycommon.ChannelMeta{}
+	if cacheGetChannel != nil {
+		// 适配器按渠道类型决定上游形态（例如 New API 中转 vs 直连）。
+		channelMeta.ChannelType = cacheGetChannel.Type
+		channelMeta.ChannelId = cacheGetChannel.Id
+		channelMeta.ChannelBaseUrl = cacheGetChannel.GetBaseURL()
+		channelMeta.ChannelSetting = cacheGetChannel.GetSetting()
+		channelMeta.HeadersOverride = cacheGetChannel.GetHeaderOverride()
+		channelMeta.ApiKey = cacheGetChannel.Key
+	}
+	info := &relaycommon.RelayInfo{ChannelMeta: channelMeta}
+	if platform == constant.TaskPlatformVideoCTMoai && videoAccount != nil {
 		info.VideoAccount = VideoAccountRelayMeta(videoAccount)
-		info.ChannelMeta = &relaycommon.ChannelMeta{ChannelBaseUrl: videoAccount.BaseURL()}
-		info.ApiKey = videoAccount.ApiKey
-	} else {
-		info.ChannelMeta = &relaycommon.ChannelMeta{ChannelBaseUrl: cacheGetChannel.GetBaseURL()}
-		info.ApiKey = cacheGetChannel.Key
+		channelMeta.ChannelBaseUrl = videoAccount.BaseURL()
+		channelMeta.ApiKey = videoAccount.ApiKey
 	}
 	adaptor.Init(info)
 	disablePollingSleep := false
