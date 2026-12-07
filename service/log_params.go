@@ -16,8 +16,38 @@ func LogMessagesFromText(text string) []*common.Message {
 
 // LogOtherFromMap carries a legacy flat metadata map into the structured log
 // payload as public fields, preserving what the console used to read.
+// LogOtherFromMap adapts the map-based log builders to LogOther: the reserved
+// admin/root/audit sections keep their visibility instead of being dropped as
+// public fields.
 func LogOtherFromMap(values map[string]any) *model.LogOther {
 	other := model.NewLogOther()
-	other.MergePublic(values)
+	public := make(map[string]any, len(values))
+	for key, value := range values {
+		switch key {
+		case "admin_info":
+			if section, ok := value.(map[string]any); ok {
+				for field, fieldValue := range section {
+					other.SetAdmin(field, fieldValue)
+				}
+				continue
+			}
+		case "root_info":
+			if section, ok := value.(map[string]any); ok {
+				for field, fieldValue := range section {
+					other.SetRoot(field, fieldValue)
+				}
+				continue
+			}
+		case "audit_info":
+			if section, ok := value.(map[string]any); ok {
+				for field, fieldValue := range section {
+					other.SetAudit(field, fieldValue)
+				}
+				continue
+			}
+		}
+		public[key] = value
+	}
+	other.MergePublic(public)
 	return other
 }
