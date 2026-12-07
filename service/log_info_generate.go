@@ -120,6 +120,12 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 		adminInfo["local_count_tokens"] = isLocalCountTokens
 	}
 
+	if relayInfo != nil && len(relayInfo.RequestPluginSteps) > 0 {
+		adminInfo["request_plugins"] = relayInfo.RequestPluginSteps
+	}
+	if relayInfo != nil && relayInfo.GetBillingModelName() != "" && relayInfo.GetBillingModelName() != relayInfo.OriginModelName {
+		adminInfo["billing_model"] = relayInfo.GetBillingModelName()
+	}
 	if anyInfo, ok := ctx.Get(ginKeyChannelAffinityLogInfo); ok && anyInfo != nil {
 		if info, ok := anyInfo.(map[string]any); ok {
 			sanitized := cloneStringAnyMap(info)
