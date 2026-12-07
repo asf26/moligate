@@ -192,9 +192,9 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 
 	// Settle the source of funds before updating usage aggregates. A failed
 	// settlement must not create accounting records for money that was not paid.
-	if totalTokens == 0 {
-		// in this case, must be some error happened
-		// we cannot just return, because we may have to return the pre-consumed quota
+	if totalTokens == 0 && !usePrice {
+		// 按 token 计费时 0 token 意味着上游出错，不能扣费，但要退回预扣。
+		// 按次计费（usePrice）不受影响：上游超时也已完成一次计费动作。
 		quota = 0
 		logContent += "（可能是上游超时）"
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, "+
@@ -207,7 +207,8 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo,
 			return err
 		}
 	}
-	if totalTokens != 0 {
+	logger.LogInfo(ctx, fmt.Sprintf("DEBUG wss quota=%d usePrice=%v totalTokens=%d", quota, usePrice, totalTokens))
+	if quota > 0 {
 		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
