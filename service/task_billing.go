@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
+	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/types"
@@ -21,28 +23,45 @@ import (
 
 // LogTaskConsumption 记录任务消费日志和统计信息（仅记录，不涉及实际扣费）。
 // 实际扣费已由 BillingSession（PreConsumeBilling + SettleBilling）完成。
-func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, _ ...*model.Task) {
+func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, tasks ...*model.Task) {
+	var task *model.Task
+	if len(tasks) > 0 {
+		task = tasks[0]
+	}
 	tokenName := c.GetString("token_name")
-	logContent := fmt.Sprintf("操作 %s", info.Action)
+	logContent := []*common.Message{common.NewMessage("Action {{action}}", map[string]any{"action": info.Action})}
 	// 支持任务仅按次计费
 	if common.StringsContains(constant.TaskPricePatches, info.OriginModelName) {
-		logContent = fmt.Sprintf("%s，按次计费", logContent)
+		logContent = append(logContent, common.NewMessage("Billed per request"))
 	} else {
+		var contents []string
 		if otherRatios := info.PriceData.OtherRatios(); len(otherRatios) > 0 {
-			var contents []string
 			for key, ra := range otherRatios {
 				if 1.0 != ra {
 					contents = append(contents, fmt.Sprintf("%s: %.2f", key, ra))
 				}
 			}
-			if len(contents) > 0 {
-				logContent = fmt.Sprintf("%s, 计算参数：%s", logContent, strings.Join(contents, ", "))
+		}
+		if snap := info.TieredBillingSnapshot; snap != nil {
+			for key, value := range snap.UsageFacts {
+				contents = append(contents, fmt.Sprintf("%s: %v", key, value))
 			}
 		}
+		if len(contents) > 0 {
+			logContent = append(logContent, common.NewMessage("Billing parameters: {{params}}", map[string]any{"params": strings.Join(contents, ", ")}))
+		}
 	}
+
 	other := make(map[string]interface{})
+	if task != nil {
+		// 任务诊断（含插件审计与 root 视图）与差额/退款日志共用同一套字段。
+		maps.Copy(other, taskBillingOther(task))
+	}
 	other["is_task"] = true
 	other["request_path"] = c.Request.URL.Path
+	if taskDeliveredInline(c, task) {
+		other["task_sync"] = true
+	}
 	other["model_price"] = info.PriceData.ModelPrice
 	if info.PriceData.ModelRatio > 0 {
 		other["model_ratio"] = info.PriceData.ModelRatio
@@ -59,21 +78,41 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, _ ...*model
 		other["is_model_mapped"] = true
 		other["upstream_model_name"] = info.UpstreamModelName
 	}
+	if snap := info.TieredBillingSnapshot; snap != nil {
+		other["billing_mode"] = "tiered_expr"
+		other["expr_b64"] = base64.StdEncoding.EncodeToString([]byte(snap.ExprString))
+		other["matched_tier"] = snap.EstimatedTier
+		if len(snap.UsageFacts) > 0 {
+			other["usage_facts"] = snap.UsageFacts
+		}
+		if count, ok := snap.UsageFacts["image_count"].(float64); ok {
+			other["image_count"] = int(count)
+		}
+	} else if count, ok := info.PriceData.OtherRatios()["image_count"]; ok {
+		other["image_count"] = int(count)
+	}
 	attachQuotaSaturation(c, info, other)
+	if len(info.RequestPluginSteps) > 0 {
+		adminInfo, _ := other["admin_info"].(map[string]any)
+		if adminInfo == nil {
+			adminInfo = map[string]any{}
+			other["admin_info"] = adminInfo
+		}
+		adminInfo["request_plugins"] = info.RequestPluginSteps
+	}
+
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId: info.ChannelId,
 		ModelName: info.OriginModelName,
 		TokenName: tokenName,
 		Quota:     info.PriceData.Quota,
-		Content:   LogMessagesFromText(logContent),
+		Content:   logContent,
 		TokenId:   info.TokenId,
 		Group:     info.UsingGroup,
 		Other:     LogOtherFromMap(other),
 	})
 	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
-	if info.ChannelId > 0 {
-		model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)
-	}
+	model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)
 }
 
 // ---------------------------------------------------------------------------
@@ -170,6 +209,8 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 		other["subscription_resource_type"] = task.PrivateData.SubscriptionResourceType
 		other["subscription_resource_amount"] = task.PrivateData.SubscriptionResourceAmount
 	}
+	// 前端按 is_task 走任务档位渲染，缺了会把差额/退款日志当成普通动态计费。
+	other["is_task"] = true
 	if bc := task.PrivateData.BillingContext; bc != nil {
 		other["model_price"] = bc.ModelPrice
 		if bc.ModelRatio > 0 {
@@ -179,6 +220,71 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 		if priceData := taskBillingContextPriceData(bc); priceData != nil {
 			for k, v := range priceData.OtherRatios() {
 				other[k] = v
+			}
+		}
+		if snap := bc.TieredSnapshot; snap != nil {
+			other["billing_mode"] = "tiered_expr"
+			other["expr_b64"] = base64.StdEncoding.EncodeToString([]byte(snap.ExprString))
+			other["matched_tier"] = snap.EstimatedTier
+			if len(snap.UsageFacts) > 0 {
+				other["usage_facts"] = snap.UsageFacts
+			}
+			if count, ok := snap.UsageFacts["image_count"].(float64); ok {
+				other["image_count"] = int(count)
+			}
+		} else if priceData := taskBillingContextPriceData(bc); priceData != nil {
+			if count, ok := priceData.OtherRatios()["image_count"]; ok {
+				other["image_count"] = int(count)
+			}
+		}
+	}
+	if task.TaskID != "" {
+		other["task_id"] = task.TaskID
+	}
+	if task.PrivateData.ResultDiscarded {
+		// 结果已内联交付、上游快照未落库，任何 artefact 都取不回来。
+		other["result_discarded"] = true
+	}
+	if execution := task.PrivateData.Execution; execution != nil && execution.TaskPlugin != nil {
+		plugin := execution.TaskPlugin
+		pluginInfo := map[string]any{
+			"key":         plugin.Key,
+			"name":        plugin.Name,
+			"version":     plugin.Version,
+			"api_version": plugin.APIVersion,
+			"generation":  plugin.Generation,
+		}
+		if plugin.Author != nil {
+			pluginInfo["author"] = map[string]any{"name": plugin.Author.Name, "url": plugin.Author.URL}
+		}
+		adminInfo, _ := other["admin_info"].(map[string]any)
+		if adminInfo == nil {
+			adminInfo = map[string]any{}
+			other["admin_info"] = adminInfo
+		}
+		adminInfo["task_plugin"] = pluginInfo
+	}
+	if task.PrivateData.UpstreamTaskID != "" || task.PrivateData.NodeName != "" {
+		rootInfo, _ := other["root_info"].(map[string]any)
+		if rootInfo == nil {
+			rootInfo = map[string]any{}
+			other["root_info"] = rootInfo
+		}
+		if task.PrivateData.UpstreamTaskID != "" {
+			rootInfo["upstream_task_id"] = task.PrivateData.UpstreamTaskID
+		}
+		if task.PrivateData.NodeName != "" {
+			rootInfo["node_name"] = task.PrivateData.NodeName
+		}
+		// root 视图只保留运行期标识，作者等元数据留在 admin 视图。
+		if execution := task.PrivateData.Execution; execution != nil && execution.TaskPlugin != nil {
+			plugin := execution.TaskPlugin
+			rootInfo["task_plugin"] = map[string]any{
+				"key":         plugin.Key,
+				"name":        plugin.Name,
+				"version":     plugin.Version,
+				"api_version": plugin.APIVersion,
+				"generation":  plugin.Generation,
 			}
 		}
 	}
@@ -362,9 +468,9 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 // RecalculateTaskQuotaByTokens 根据实际 token 消耗重新计费（异步差额结算）。
 // 当任务成功且返回了 totalTokens 时，根据模型倍率和分组倍率重新计算实际扣费额度，
 // 与预扣费的差额进行补扣或退还。支持钱包和订阅计费来源。
-func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTokens int) {
+func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTokens int) bool {
 	if task == nil || totalTokens <= 0 {
-		return
+		return false
 	}
 
 	modelName := taskModelName(task)
@@ -381,7 +487,7 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 	}
 	// 只有配置了倍率(非固定价格)时才按 token 重新计费
 	if !hasRatioSetting || modelRatio <= 0 {
-		return
+		return false
 	}
 
 	finalGroupRatio := groupRatio
@@ -398,7 +504,7 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 			}
 		}
 		if group == "" {
-			return
+			return false
 		}
 		liveGroupRatio := ratio_setting.GetGroupRatio(group)
 		userGroupRatio, hasUserGroupRatio := ratio_setting.GetGroupGroupRatio(group, group)
@@ -420,6 +526,7 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 
 	reason := fmt.Sprintf("token重算：tokens=%d, modelRatio=%.2f, groupRatio=%.2f, otherMultiplier=%.4f", totalTokens, modelRatio, finalGroupRatio, otherMultiplier)
 	RecalculateTaskQuota(ctx, task, actualQuota, reason, clamp)
+	return true
 }
 
 // EvaluateTaskCompletionUsage re-prices a task with the usage the adaptor
@@ -436,4 +543,18 @@ func EvaluateTaskCompletionUsage(snap *billingexpr.BillingSnapshot, facts map[st
 		err = fmt.Errorf("task completion expression produced an invalid cost")
 	}
 	return result, usage, err
+}
+
+// taskDeliveredInline reports whether the submitting HTTP request itself
+// returns the deliverable, so the usage log presents it as synchronous.
+func taskDeliveredInline(c *gin.Context, task *model.Task) bool {
+	if task != nil && (task.Status == model.TaskStatusSuccess || task.Status == model.TaskStatusFailure) {
+		return true
+	}
+	pinnedValue, exists := c.Get(jsplugin.ContextKeyPinnedEndpoint)
+	if !exists {
+		return false
+	}
+	pinned, ok := pinnedValue.(jsplugin.PinnedEndpoint)
+	return ok && pinned.Protocol == jsplugin.ProtocolOpenAIImage
 }

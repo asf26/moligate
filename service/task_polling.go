@@ -774,10 +774,13 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 		RecalculateTaskQuota(ctx, task, actualQuota, "adaptor计费调整")
 		return true
 	}
-	// 3. 回退到 token 重算
-	if taskResult.TotalTokens > 0 {
-		RecalculateTaskQuotaByTokens(ctx, task, taskResult.TotalTokens)
-		return true
+	// 3. 回退到 token 重算：上游可能只报 completion_tokens。
+	tokens := taskResult.TotalTokens
+	if tokens == 0 && taskResult.CompletionTokens > 0 {
+		tokens = taskResult.CompletionTokens
+	}
+	if tokens > 0 {
+		return RecalculateTaskQuotaByTokens(ctx, task, tokens)
 	}
 	// 4. 无调整，保持预扣额度
 	return false
