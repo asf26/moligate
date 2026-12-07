@@ -133,6 +133,9 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	if relayInfo != nil && len(relayInfo.RequestPluginSteps) > 0 {
 		adminInfo["request_plugins"] = relayInfo.RequestPluginSteps
 	}
+	if events := RequestPolicy(ctx).Events(); len(events) > 0 {
+		adminInfo["request_policy"] = events
+	}
 	if relayInfo != nil && relayInfo.GetBillingModelName() != "" && relayInfo.GetBillingModelName() != relayInfo.OriginModelName {
 		adminInfo["billing_model"] = relayInfo.GetBillingModelName()
 	}
