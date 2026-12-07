@@ -440,7 +440,8 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		extraContent = append(extraContent, common.NewMessage(fmt.Sprintf("Audio Input 花费 %s", logger.LogQuota(common.QuotaFromDecimal(q)))))
 	}
 
-	billableUsage := summary.hasBillableUsage()
+	// 按次计费由请求本身定价，上游缺用量也要扣费。
+	billableUsage := summary.hasBillableUsage() || relayInfo.PriceData.UsePrice
 	if !billableUsage {
 		extraContent = append(extraContent, common.NewMessage("上游没有返回计费信息，无法扣费（可能是上游超时）"))
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, summary.ModelName, relayInfo.FinalPreConsumedQuota))
