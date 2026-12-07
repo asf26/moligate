@@ -98,7 +98,14 @@ func Translate(lang, key string, args ...map[string]any) string {
 	if lang == "" {
 		lang = common.DefaultLanguage
 	}
+	// 未初始化（例如单元测试或早期启动路径）时返回键名，而不是解引用空 bundle。
+	if bundle == nil {
+		return key
+	}
 	loc := GetLocalizer(lang)
+	if loc == nil {
+		return key
+	}
 
 	config := &i18n.LocalizeConfig{
 		MessageID: key,

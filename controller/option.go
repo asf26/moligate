@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
+	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
@@ -137,7 +138,7 @@ func validateCdkToolSettingCandidate(setting operation_setting.CdkToolSetting) e
 		return errors.New("CDK 工具密钥名称前缀不能超过 64 个字符")
 	}
 	if setting.TokenGroup != "" && setting.TokenGroup != "auto" && !ratio_setting.ContainsGroupRatio(setting.TokenGroup) {
-		return fmt.Errorf("CDK 工具密钥分组不存在: %s", setting.TokenGroup)
+		return fmt.Errorf("无权使用 %s 分组", setting.TokenGroup)
 	}
 	if setting.ServiceUserId == 0 {
 		if setting.Enabled {
@@ -240,6 +241,9 @@ func validateBillingExprOption(value string) error {
 	for _, name := range names {
 		expr := strings.TrimSpace(exprs[name])
 		if expr == "" {
+			continue
+		}
+		if sharedTaskExprValid(name, expr) {
 			continue
 		}
 		// 走与保存定价时相同的校验：能识别渠道别名与插件 usage schema。
@@ -579,4 +583,25 @@ func UpdateOption(c *gin.Context) {
 		"success": true,
 		"message": "",
 	})
+}
+
+// sharedTaskExprValid accepts an expression for a task model that several
+// plugins declare with different usage profiles: it must fit at least one of
+// them, because relay prices each provider with its own schema.
+func sharedTaskExprValid(name, expr string) bool {
+	generation := jsplugin.DefaultRegistry.Generation()
+	if !generation.SharedModel(name) {
+		return false
+	}
+	plugins := generation.PluginsByModel(name)
+	if len(plugins) == 0 {
+		return false
+	}
+	for _, plugin := range plugins {
+		schema, _ := plugin.Meta.UsageForModel(name)
+		if billing_setting.SmokeTestTaskExpr(expr, schema) == nil {
+			return true
+		}
+	}
+	return false
 }

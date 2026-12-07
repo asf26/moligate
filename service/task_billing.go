@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -92,6 +93,10 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, tasks ...*m
 		other["image_count"] = int(count)
 	}
 	attachQuotaSaturation(c, info, other)
+	if len(info.RequestPluginRecord) > 0 {
+		// 用户侧只看改了什么；实例 ID、规则 ID 留在 admin_info。
+		other["request_plugins"] = relaycommon.CapRequestPluginRecord(slices.Clone(info.RequestPluginRecord))
+	}
 	if len(info.RequestPluginSteps) > 0 {
 		adminInfo, _ := other["admin_info"].(map[string]any)
 		if adminInfo == nil {

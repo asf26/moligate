@@ -94,9 +94,11 @@ func newResponsesWSRequestRunner(c *gin.Context) relay.ResponsesWSRequestRunner 
 		request.RemoteAddr = remoteAddr
 		response := &responsesWSResponseWriter{header: make(http.Header)}
 		responsesWSRequestEngine().ServeHTTP(response, request)
+
 		if state.apiError != nil {
 			return state.apiError
 		}
+
 		if response.status < http.StatusBadRequest {
 			return nil
 		}

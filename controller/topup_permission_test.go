@@ -67,6 +67,9 @@ func decodeTopUpPermissionResponse(t *testing.T, recorder *httptest.ResponseReco
 }
 
 func TestRequireTopUpEnabledTracksAdministratorChanges(t *testing.T) {
+	// The message is localised once i18n is initialised, which any earlier test
+	// in this package may have done; assert against the same localiser.
+	require.NoError(t, i18n.Init())
 	db := setupTopUpPermissionControllerTestDB(t)
 	user := &model.User{
 		Id:           1001,
@@ -80,10 +83,11 @@ func TestRequireTopUpEnabledTracksAdministratorChanges(t *testing.T) {
 
 	context, recorder := topUpPermissionTestContext(http.MethodPost, "/api/user/pay", `{}`)
 	context.Set("id", user.Id)
+	expectedMessage := i18n.T(context, i18n.MsgUserTopUpDisabled)
 	assert.False(t, requireTopUpEnabled(context))
 	success, message := decodeTopUpPermissionResponse(t, recorder)
 	assert.False(t, success)
-	assert.Equal(t, i18n.MsgUserTopUpDisabled, message)
+	assert.Equal(t, expectedMessage, message)
 
 	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Update("top_up_enabled", true).Error)
 	context, recorder = topUpPermissionTestContext(http.MethodPost, "/api/user/pay", `{}`)
@@ -93,6 +97,7 @@ func TestRequireTopUpEnabledTracksAdministratorChanges(t *testing.T) {
 }
 
 func TestTopUpAndSubscriptionPaymentRejectDisabledUser(t *testing.T) {
+	require.NoError(t, i18n.Init())
 	db := setupTopUpPermissionControllerTestDB(t)
 	require.NoError(t, db.Create(&model.User{
 		Id:           1002,
@@ -120,10 +125,11 @@ func TestTopUpAndSubscriptionPaymentRejectDisabledUser(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			context, recorder := topUpPermissionTestContext(http.MethodPost, "/api/test", `{}`)
 			context.Set("id", 1002)
+			expectedMessage := i18n.T(context, i18n.MsgUserTopUpDisabled)
 			test.call(context)
 			success, message := decodeTopUpPermissionResponse(t, recorder)
 			assert.False(t, success)
-			assert.Equal(t, i18n.MsgUserTopUpDisabled, message)
+			assert.Equal(t, expectedMessage, message)
 		})
 	}
 }
