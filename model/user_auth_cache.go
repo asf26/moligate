@@ -106,7 +106,7 @@ return 1`
 }
 
 func getUserAuthVersionFloor(userId int) (int64, error) {
-	if !common.RedisEnabled {
+	if !common.RedisEnabled || common.RDB == nil {
 		return 0, nil
 	}
 	values, err := common.RDB.MGet(context.Background(), getUserAuthFenceKey(userId), getUserAuthVersionKey(userId)).Result()

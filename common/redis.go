@@ -62,6 +62,10 @@ func ParseRedisOption() *redis.Options {
 }
 
 func RedisSet(key string, value string, expiration time.Duration) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis SET: key=%s, value=%s, expiration=%v", key, value, expiration))
 	}
@@ -70,6 +74,10 @@ func RedisSet(key string, value string, expiration time.Duration) error {
 }
 
 func RedisGet(key string) (string, error) {
+	if RDB == nil {
+		return "", errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis GET: key=%s", key))
 	}
@@ -89,6 +97,10 @@ func RedisGet(key string) (string, error) {
 //}
 
 func RedisDel(key string) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis DEL: key=%s", key))
 	}
@@ -97,6 +109,10 @@ func RedisDel(key string) error {
 }
 
 func RedisDelKey(key string) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis DEL Key: key=%s", key))
 	}
@@ -105,6 +121,10 @@ func RedisDelKey(key string) error {
 }
 
 func RedisHSetObj(key string, obj any, expiration time.Duration) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis HSET: key=%s, obj=%+v, expiration=%v", key, obj, expiration))
 	}
@@ -159,6 +179,10 @@ func RedisHSetObj(key string, obj any, expiration time.Duration) error {
 }
 
 func RedisHGetObj(key string, obj any) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis HGETALL: key=%s", key))
 	}
@@ -240,6 +264,10 @@ func RedisHGetObj(key string, obj any) error {
 
 // RedisIncr Add this function to handle atomic increments
 func RedisIncr(key string, delta int64) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis INCR: key=%s, delta=%d", key, delta))
 	}
@@ -273,6 +301,10 @@ func RedisIncr(key string, delta int64) error {
 }
 
 func RedisHIncrBy(key, field string, delta int64) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis HINCRBY: key=%s, field=%s, delta=%d", key, field, delta))
 	}
@@ -300,6 +332,10 @@ func RedisHIncrBy(key, field string, delta int64) error {
 }
 
 func RedisHSetField(key, field string, value any) error {
+	if RDB == nil {
+		return errors.New("redis is not initialised")
+	}
+
 	if DebugEnabled {
 		SysLog(LogText("Redis HSET field: key=%s, field=%s, value=%v", key, field, value))
 	}
