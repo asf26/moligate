@@ -50,7 +50,9 @@ func SetVideoRouter(router *gin.Engine) {
 			videoAccountRouter.POST("/videos", middleware.VideoAccountDistribute(), controller.RelayTask)
 		}
 		if !routeRegistered(router, http.MethodGet, "/v1/videos/:task_id") {
-			videoAccountRouter.GET("/videos/:task_id", controller.RelayTaskFetch)
+			// 原生提交的插件任务在 /v1/videos/:id 上仍返回厂商自己的报文，
+			// 其余任务走 OpenAI 视频对象。
+			videoAccountRouter.GET("/videos/:task_id", defaultPluginDispatcher.handOffNativeTaskQuery, controller.RelayTaskFetch)
 		}
 	}
 }
