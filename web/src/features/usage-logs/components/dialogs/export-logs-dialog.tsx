@@ -36,7 +36,7 @@ import {
   toCsvLine,
 } from '../../lib/export'
 import { buildApiParams, getDefaultTimeRange } from '../../lib/utils'
-import { CompactDateTimeRangePicker } from '../compact-date-time-range-picker'
+import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
 import { useLogsViewScope } from '../usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')

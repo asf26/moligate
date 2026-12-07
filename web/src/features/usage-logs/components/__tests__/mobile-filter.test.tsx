@@ -42,7 +42,7 @@ import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 
 import { CommonLogsFilterBar } from '../common-logs-filter-bar'
-import { CompactDateTimeRangePicker } from '../compact-date-time-range-picker'
+import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
 import { LogsFilterToolbar } from '../logs-filter-toolbar'
 import { UsageLogsProvider } from '../usage-logs-provider'
 

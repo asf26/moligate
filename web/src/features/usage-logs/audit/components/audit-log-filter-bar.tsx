@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Combobox } from '@/components/ui/combobox'
 
-import { CompactDateTimeRangePicker } from '../../components/compact-date-time-range-picker'
+import { CompactDateTimeRangePicker } from '@/components/compact-date-time-range-picker'
 import {
   LogsFilterField,
   LogsFilterInput,

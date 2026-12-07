@@ -91,7 +91,6 @@ export function ForgotPasswordForm({
         setMessage({ type: 'success', text: successMessage })
         toast.success(successMessage)
       } else {
-      } else {
         const errorMessage = res?.message || t('Failed to send reset email')
         setMessage({ type: 'error', text: errorMessage })
         handleServerError(
