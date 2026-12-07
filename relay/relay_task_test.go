@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -23,6 +24,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -100,6 +102,12 @@ func TestRealtimeFetchRefundsTaskItFindsFailed(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() {
+		// 退款会异步写额度缓存；等后台 goroutine 退干净再还原全局开关，
+		// 否则它们会读到被下个用例改过的值。
+		deadline := time.Now().Add(3 * time.Second)
+		for gopool.WorkerCount() > 0 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
 		model.LOG_DB = previousLogDB
 		service.GetTaskAdaptorFunc = previousFactory
 		common.RedisEnabled = previousRedis

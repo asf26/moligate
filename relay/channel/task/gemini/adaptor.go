@@ -32,12 +32,25 @@ type TaskAdaptor struct {
 	ChannelType int
 	apiKey      string
 	baseURL     string
+	info        *relaycommon.RelayInfo
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
 	a.baseURL = info.ChannelBaseUrl
 	a.apiKey = info.ApiKey
+	a.info = info
+}
+
+// headerOverrideInfo exposes the channel's Request Header Override for a
+// request built outside the client request, with {api_key} bound to key.
+func (a *TaskAdaptor) headerOverrideInfo(key string) *relaycommon.RelayInfo {
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{}}
+	if a.info != nil && a.info.ChannelMeta != nil {
+		*info.ChannelMeta = *a.info.ChannelMeta
+	}
+	info.ApiKey = key
+	return info
 }
 
 // ValidateRequestAndSetAction parses body, validates fields and sets default action.
@@ -198,6 +211,12 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, task *model.Task, proxy str
 
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("x-goog-api-key", key)
+	// 渠道的请求头覆盖在适配器自带头之后生效；{api_key} 用本次使用的凭据。
+	if a.info != nil && len(relaycommon.GetEffectiveHeaderOverride(a.headerOverrideInfo(key))) > 0 {
+		if err := channel.ApplyHeaderOverride(a.headerOverrideInfo(key), nil, req); err != nil {
+			return nil, err
+		}
+	}
 
 	client, err := service.GetHttpClientWithProxy(proxy)
 	if err != nil {

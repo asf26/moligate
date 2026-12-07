@@ -612,7 +612,13 @@ func (t *Task) UpdateQuota() error {
 // falls back to INSERT ON CONFLICT when the WHERE-guarded UPDATE matches
 // zero rows, which silently bypasses the CAS guard.
 func (t *Task) UpdateWithStatus(fromStatus TaskStatus) (bool, error) {
-	result := DB.Model(t).Where("status = ?", fromStatus).Select("*").Updates(t)
+	if t == nil {
+		return false, nil
+	}
+	// 用一份副本做 struct update：GORM 会把数据库返回值写回传入的 struct，
+	// 而调用方（轮询 goroutine 与请求线程）可能仍在读同一个对象。
+	update := *t
+	result := DB.Model(&update).Where("status = ?", fromStatus).Select("*").Updates(&update)
 	if result.Error != nil {
 		return false, result.Error
 	}

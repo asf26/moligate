@@ -143,6 +143,14 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	if relayInfo != nil && relayInfo.GetBillingModelName() != "" && relayInfo.GetBillingModelName() != relayInfo.OriginModelName {
 		adminInfo["billing_model"] = relayInfo.GetBillingModelName()
 	}
+	if relayInfo != nil {
+		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
+			adminInfo["conversion_diagnostics"] = diagnostics
+		}
+		if relayInfo.ConversionDiagnosticsTruncated() {
+			adminInfo["conversion_diagnostics_truncated"] = true
+		}
+	}
 	if anyInfo, ok := ctx.Get(ginKeyChannelAffinityLogInfo); ok && anyInfo != nil {
 		if info, ok := anyInfo.(map[string]any); ok {
 			sanitized := cloneStringAnyMap(info)
@@ -481,6 +489,12 @@ func AppendRelayLogAdminInfoToMap(ctx *gin.Context, relayInfo *relaycommon.Relay
 	if relayInfo != nil {
 		if billingModel := relayInfo.GetBillingModelName(); billingModel != "" && billingModel != relayInfo.OriginModelName {
 			set("billing_model", billingModel)
+		}
+		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
+			set("conversion_diagnostics", diagnostics)
+		}
+		if relayInfo.ConversionDiagnosticsTruncated() {
+			set("conversion_diagnostics_truncated", true)
 		}
 		if diagnostics := relayInfo.ConversionDiagnostics(); len(diagnostics) > 0 {
 			set("conversion_diagnostics", diagnostics)
