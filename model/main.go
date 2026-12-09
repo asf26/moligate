@@ -434,6 +434,11 @@ func migrateDB() error {
 	if err := migrateAffiliateCommissionSettlements(); err != nil {
 		return err
 	}
+	// 旧面板令牌的退役期限必须在迁移完成后写入：LegacyAccessTokenRetireAt
+	// 读不到值时会把所有旧令牌判为已退役，等于升级即切断管理入口。
+	if err := EnsureLegacyAccessTokenRetireAt(common.GetTimestamp()); err != nil {
+		return fmt.Errorf("initialize legacy access token deadline: %w", err)
+	}
 	return nil
 }
 
