@@ -52,3 +52,6 @@ go.work.sum
 # 本地调试产物（Playwright 控制台日志与截图），不入库
 .playwright-cli/
 output/playwright/
+
+# 数据排查中间产物（原始 xlsx 才是交付物），不入库
+*.xlsx.inspect.ndjson
