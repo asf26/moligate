@@ -45,11 +45,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { getUserQuotaDates } from '@/features/dashboard/api'
 import {
   getPublicPlans,
   getSelfSubscriptionFull,
   updateBillingPreference,
+  updateWalletOverflowAfterQuota,
 } from '@/features/subscriptions/api'
 import type {
   PlanRecord,
@@ -312,6 +314,9 @@ export function SubscriptionUsagePage() {
   >([])
   const [billingPreference, setBillingPreference] =
     useState('subscription_first')
+  const [allowWalletOverflowAfterQuota, setAllowWalletOverflowAfterQuota] =
+    useState(true)
+  const [overflowSaving, setOverflowSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(false)
@@ -332,6 +337,9 @@ export function SubscriptionUsagePage() {
       nextSubscriptions = data?.subscriptions || []
       setSubscriptions(nextSubscriptions)
       setBillingPreference(data?.billing_preference || 'subscription_first')
+      setAllowWalletOverflowAfterQuota(
+        data?.allow_wallet_overflow_after_quota !== false
+      )
     }
     if (planResult.status === 'fulfilled' && planResult.value.success) {
       setPlans(planResult.value.data || [])
@@ -378,6 +386,27 @@ export function SubscriptionUsagePage() {
     } catch (cause) {
       setBillingPreference(previous)
       toast.error(cause instanceof Error ? cause.message : t('Request failed'))
+    }
+  }
+
+  const handleWalletOverflowChange = async (allow: boolean) => {
+    const previous = allowWalletOverflowAfterQuota
+    setAllowWalletOverflowAfterQuota(allow)
+    setOverflowSaving(true)
+    try {
+      const response = await updateWalletOverflowAfterQuota(allow)
+      if (!response.success) {
+        throw new Error(response.message || t('Update failed'))
+      }
+      setAllowWalletOverflowAfterQuota(
+        response.data?.allow_wallet_overflow_after_quota !== false
+      )
+      toast.success(t('Updated successfully'))
+    } catch (cause) {
+      setAllowWalletOverflowAfterQuota(previous)
+      toast.error(cause instanceof Error ? cause.message : t('Request failed'))
+    } finally {
+      setOverflowSaving(false)
     }
   }
 
@@ -706,6 +735,30 @@ export function SubscriptionUsagePage() {
                     )}
                   </p>
                 </div>
+                {activeSubscriptions.length > 0 && (
+                  <div className='subscription-usage-overflow-row'>
+                    <div className='min-w-0'>
+                      <p className='text-sm font-medium'>
+                        {t('Continue with wallet balance after quota runs out')}
+                      </p>
+                      <p className='text-muted-foreground mt-0.5 text-xs'>
+                        {t(
+                          'When this is off, requests stop once the plan quota is used up instead of falling back to your wallet balance.'
+                        )}
+                      </p>
+                    </div>
+                    <Switch
+                      checked={allowWalletOverflowAfterQuota}
+                      disabled={overflowSaving}
+                      onCheckedChange={(checked) =>
+                        void handleWalletOverflowChange(checked)
+                      }
+                      aria-label={t(
+                        'Continue with wallet balance after quota runs out'
+                      )}
+                    />
+                  </div>
+                )}
               </section>
 
               <section

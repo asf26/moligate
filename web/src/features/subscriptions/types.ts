@@ -110,6 +110,7 @@ export const userSubscriptionSchema = z.object({
       })
     )
     .optional(),
+  allow_wallet_overflow: z.boolean().optional(),
 })
 
 export type UserSubscription = z.infer<typeof userSubscriptionSchema>
@@ -210,6 +211,7 @@ export interface SubscriptionResetResult {
 
 export interface SelfSubscriptionData {
   billing_preference: string
+  allow_wallet_overflow_after_quota?: boolean
   subscriptions: UserSubscriptionRecord[]
   all_subscriptions: UserSubscriptionRecord[]
 }

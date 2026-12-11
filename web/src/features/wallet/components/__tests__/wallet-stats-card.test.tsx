@@ -16,11 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { describe, expect, test } from 'vitest'
 
 import type { UserWalletData } from '../../types'
 import { WalletStatsCard } from '../wallet-stats-card'
+
+function renderCard(ui: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 const user: UserWalletData = {
   id: 7,
@@ -36,7 +45,9 @@ const user: UserWalletData = {
 
 describe('WalletStatsCard', () => {
   test('keeps the balance, usage, and request summaries visible together', () => {
-    const { container } = render(<WalletStatsCard user={user} topupCount={3} />)
+    const { container } = renderCard(
+      <WalletStatsCard user={user} topupCount={3} />
+    )
 
     expect(screen.getByText('Current Balance')).toBeInTheDocument()
     expect(screen.getByText('Top-ups')).toBeInTheDocument()
@@ -49,7 +60,7 @@ describe('WalletStatsCard', () => {
   })
 
   test('keeps summary cards mobile-first with a fluid inner grid', () => {
-    const { container } = render(<WalletStatsCard user={user} />)
+    const { container } = renderCard(<WalletStatsCard user={user} />)
 
     expect(container.querySelector('.wallet-summary-grid')).toHaveClass('grid')
     expect(container.querySelector('.wallet-overview-inner')).toHaveClass(

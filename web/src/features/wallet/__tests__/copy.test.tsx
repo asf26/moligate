@@ -108,19 +108,19 @@ it.each([
         />
       </I18nextProvider>
     )
-    expect(screen.getByRole('button', { name: /^100 / })).toHaveTextContent(
-      `优惠 20%支付 ${paid} • 节省 ${saved}`
+    expect(screen.getByRole('button', { name: /^\$100 / })).toHaveTextContent(
+      `优惠 20%需支付 ¥${paid} • 保存 ¥${saved}`
     )
-    expect(screen.getByRole('button', { name: /^20 / })).toHaveTextContent(
-      `支付 ${full}`
+    expect(screen.getByRole('button', { name: /^\$20 / })).toHaveTextContent(
+      `需支付 ¥${full}`
     )
     expect(screen.getByPlaceholderText('最低 1')).toBeVisible()
     await act(() => i18n.changeLanguage('en'))
-    expect(screen.getByRole('button', { name: /^100 / })).toHaveTextContent(
-      `20% OFFPay ${paid} • Save ${saved}`
+    expect(screen.getByRole('button', { name: /^\$100 / })).toHaveTextContent(
+      `20% OFFAmount to pay ¥${paid} • Save ¥${saved}`
     )
-    expect(screen.getByRole('button', { name: /^20 / })).toHaveTextContent(
-      `Pay ${full}`
+    expect(screen.getByRole('button', { name: /^\$20 / })).toHaveTextContent(
+      `Amount to pay ¥${full}`
     )
     expect(screen.getByPlaceholderText('Minimum 1')).toBeVisible()
   }

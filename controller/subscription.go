@@ -72,8 +72,10 @@ func GetSubscriptionSelf(c *gin.Context) {
 
 	common.ApiSuccess(c, gin.H{
 		"billing_preference": pref,
-		"subscriptions":      activeSubscriptions, // all active subscriptions
-		"all_subscriptions":  allSubscriptions,    // all subscriptions including expired
+		// 未设置时按允许处理，与升级前的行为一致。
+		"allow_wallet_overflow_after_quota": settingMap.AllowWalletOverflowAfterQuota == nil || *settingMap.AllowWalletOverflowAfterQuota,
+		"subscriptions":                     activeSubscriptions, // all active subscriptions
+		"all_subscriptions":                 allSubscriptions,    // all subscriptions including expired
 	})
 }
 
@@ -98,6 +100,33 @@ func UpdateSubscriptionPreference(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, gin.H{"billing_preference": pref})
+}
+
+type WalletOverflowAfterQuotaRequest struct {
+	Allow *bool `json:"allow"`
+}
+
+// UpdateWalletOverflowAfterQuota 允许用户自己决定套餐额度用完后是否继续用余额。
+// 套餐自身的 allow_wallet_overflow=false 仍然是硬性禁止，这里只收窄用户的可用范围。
+func UpdateWalletOverflowAfterQuota(c *gin.Context) {
+	userId := c.GetInt("id")
+	var req WalletOverflowAfterQuotaRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Allow == nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	user, err := model.GetUserById(userId, true)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	current := user.GetSetting()
+	current.AllowWalletOverflowAfterQuota = req.Allow
+	if err := model.UpdateUserSetting(user.Id, current); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"allow_wallet_overflow_after_quota": *req.Allow})
 }
 
 func SubscriptionRequestBalancePay(c *gin.Context) {

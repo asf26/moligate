@@ -3450,6 +3450,22 @@ For commercial licensing, please contact support@quantumnous.com
   max-width: 42rem;
 }
 
+.subscription-usage-overflow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid color-mix(in oklch, var(--foreground) 9%, transparent);
+  padding-top: 1rem;
+}
+
+@media (max-width: 480px) {
+  .subscription-usage-overflow-row {
+    align-items: flex-start;
+  }
+}
+
 .subscription-usage-empty-plan,
 .subscription-usage-empty-models {
   display: flex;

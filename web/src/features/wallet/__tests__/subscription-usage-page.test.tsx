@@ -14,7 +14,7 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -22,6 +22,7 @@ import { getUserQuotaDates } from '@/features/dashboard/api'
 import {
   getPublicPlans,
   getSelfSubscriptionFull,
+  updateWalletOverflowAfterQuota,
 } from '@/features/subscriptions/api'
 import type {
   PlanRecord,
@@ -44,6 +45,7 @@ vi.mock('@/features/subscriptions/api', () => ({
   getPublicPlans: vi.fn(),
   getSelfSubscriptionFull: vi.fn(),
   updateBillingPreference: vi.fn(),
+  updateWalletOverflowAfterQuota: vi.fn(),
 }))
 
 const plan: PlanRecord = {
@@ -278,5 +280,44 @@ describe('SubscriptionUsagePage', () => {
     ).not.toBeNull()
     expect(screen.getByText('Daily Quota')).toBeVisible()
     expect(screen.getByText('Remaining quota')).toBeVisible()
+  })
+
+  test('lets the user stop falling back to the wallet balance', async () => {
+    vi.mocked(updateWalletOverflowAfterQuota).mockResolvedValue({
+      success: true,
+      data: { allow_wallet_overflow_after_quota: false },
+    })
+
+    render(<SubscriptionUsagePage />)
+
+    const toggle = await screen.findByRole('switch', {
+      name: 'Continue with wallet balance after quota runs out',
+    })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.click(toggle)
+
+    await waitFor(() =>
+      expect(updateWalletOverflowAfterQuota).toHaveBeenCalledWith(false)
+    )
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+    )
+  })
+
+  test('hides the wallet overflow switch when there is no active plan', async () => {
+    vi.mocked(getSelfSubscriptionFull).mockResolvedValue({
+      success: true,
+      data: { billing_preference: 'subscription_first', subscriptions: [], all_subscriptions: [] },
+    })
+
+    render(<SubscriptionUsagePage />)
+
+    await screen.findByText('No Active')
+    expect(
+      screen.queryByRole('switch', {
+        name: 'Continue with wallet balance after quota runs out',
+      })
+    ).not.toBeInTheDocument()
   })
 })

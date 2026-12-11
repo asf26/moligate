@@ -4,6 +4,8 @@
     "1000": "1000",
     "10000": "10000",
     "1710000000": "1710000000",
+    "Continue with wallet balance after quota runs out": "Продолжать использовать баланс кошелька после исчерпания квоты",
+    "When this is off, requests stop once the plan quota is used up instead of falling back to your wallet balance.": "Если эта опция отключена, запросы прекращаются после исчерпания квоты тарифа вместо перехода на баланс кошелька.",
     "_copy": "_копировать",
     "，": ", ",
     ", and": ", и",

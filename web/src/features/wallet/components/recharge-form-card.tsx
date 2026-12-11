@@ -591,7 +591,7 @@ export function RechargeFormCard({
                               <div className='ml-auto flex items-center gap-1.5'>
                                 {hasDiscount && (
                                   <div className='text-xs font-medium text-green-600'>
-                                    {getDiscountLabel(discount)}
+                                    {getDiscountLabel(discount, t)}
                                   </div>
                                 )}
                                 {hasBonus && rechargeBonus.show_bonus_ratio && (

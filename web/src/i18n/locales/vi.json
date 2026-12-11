@@ -4,6 +4,8 @@
     "1000": "1000",
     "10000": "10000",
     "1710000000": "1710000000",
+    "Continue with wallet balance after quota runs out": "Tiếp tục dùng số dư ví sau khi hết hạn mức gói",
+    "When this is off, requests stop once the plan quota is used up instead of falling back to your wallet balance.": "Khi tắt, yêu cầu sẽ dừng lại khi hết hạn mức của gói thay vì chuyển sang số dư ví.",
     "_copy": "_bản sao",
     "，": ", ",
     ", and": ", và",

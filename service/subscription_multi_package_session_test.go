@@ -75,3 +75,49 @@ func TestBillingSessionSkipsTheExhaustedPackage(t *testing.T) {
 	assert.Equal(t, BillingSourceSubscription, session.funding.Source(), "不应落到钱包")
 	assert.Equal(t, 9958, info.SubscriptionId, "应使用未使用的新套餐")
 }
+
+// 套餐允许回退，但用户自己在用量页面关掉了「继续使用余额」时，不应落到钱包。
+func TestBillingSessionRespectsUserWalletOverflowSwitchOff(t *testing.T) {
+	truncate(t)
+	now := time.Now().Unix()
+	const userID = 9916
+	seedUser(t, userID, 100_000)
+
+	groups := []string{"plus/team"}
+	modelList := []string{"gpt-6-astra"}
+	plan := &model.SubscriptionPlan{
+		Id: 9921, Title: "GPT 入门版", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1,
+		TotalAmount: 150_000_000, DailyAmount: 15_000_000, WeeklyAmount: 52_500_000, MonthlyAmount: 150_000_000,
+		BillingRatio: 1, Enabled: true, ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+	}
+	require.NoError(t, model.DB.Create(plan).Error)
+	require.NoError(t, model.DB.Create(&model.UserSubscription{
+		Id: 9959, UserId: userID, PlanId: plan.Id,
+		AmountTotal: 1_000, AmountUsed: 1_000, NextResetTime: now + 20*86400,
+		DailyAmount: 1_000, DailyUsed: 1_000, DailyResetTime: now + 12*3600,
+		WeeklyAmount: 1_000, WeeklyUsed: 1_000, WeeklyResetTime: now + 2*86400,
+		MonthlyAmount: 1_000, MonthlyUsed: 1_000, MonthlyResetTime: now + 20*86400,
+		StartTime: now - 86400, EndTime: now + 18*86400, Status: "active",
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+		AllowWalletOverflow: true, BillingRatio: 1,
+	}).Error)
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	disabled := false
+	info := &relaycommon.RelayInfo{
+		RequestId:       "user-overflow-off",
+		UserId:          userID,
+		OriginModelName: "gpt-6-astra",
+		UsingGroup:      "plus/team",
+		IsPlayground:    true,
+		UserSetting:     dto.UserSetting{AllowWalletOverflowAfterQuota: &disabled},
+		PriceData: types.PriceData{
+			GroupRatioInfo:       types.GroupRatioInfo{GroupRatio: 1},
+			BaseQuotaBeforeGroup: 500_000,
+		},
+	}
+
+	session, apiErr := NewBillingSession(ctx, info, 500_000)
+	assert.Nil(t, session, "用户关闭后不应建立钱包会话")
+	require.NotNil(t, apiErr)
+}

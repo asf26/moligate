@@ -257,6 +257,13 @@ export async function updateBillingPreference(
   return res.data
 }
 
+export async function updateWalletOverflowAfterQuota(
+  allow: boolean
+): Promise<ApiResponse<{ allow_wallet_overflow_after_quota?: boolean }>> {
+  const res = await api.put('/api/subscription/self/wallet-overflow', { allow })
+  return res.data
+}
+
 export async function getGroups(): Promise<ApiResponse<string[]>> {
   const res = await api.get('/api/group')
   return res.data
