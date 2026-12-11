@@ -208,3 +208,58 @@ func TestBillingSessionFallsBackToWalletWhenDailyQuotaExhausted(t *testing.T) {
 	require.NotNil(t, session)
 	assert.Equal(t, BillingSourceWallet, session.funding.Source())
 }
+
+// 阶梯计费的预扣估不准：预扣只扣了极小额度，结算时实际用量超出套餐剩余。
+// 若不补扣，用户白用；正确行为是把差额从钱包扣。
+func TestBillingSessionChargesWalletWhenSubscriptionSettleShort(t *testing.T) {
+	truncate(t)
+	now := time.Now().Unix()
+	const userID = 9919
+	seedUser(t, userID, 5_000_000)
+
+	groups := []string{"plus/team"}
+	modelList := []string{"gpt-6-astra"}
+	plan := &model.SubscriptionPlan{
+		Id: 9924, Title: "GPT 入门版", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1,
+		TotalAmount: 1_000, BillingRatio: 1, Enabled: true,
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+	}
+	require.NoError(t, model.DB.Create(plan).Error)
+	require.NoError(t, model.DB.Create(&model.UserSubscription{
+		Id: 9962, UserId: userID, PlanId: plan.Id,
+		AmountTotal: 1_000, AmountUsed: 990,
+		StartTime: now - 86400, EndTime: now + 18*86400, Status: "active",
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+		AllowWalletOverflow: true, BillingRatio: 1,
+	}).Error)
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{
+		RequestId:       "settle-short-to-wallet",
+		UserId:          userID,
+		OriginModelName: "gpt-6-astra",
+		UsingGroup:      "plus/team",
+		IsPlayground:    true,
+		UserSetting:     dto.UserSetting{},
+		PriceData: types.PriceData{
+			GroupRatioInfo:       types.GroupRatioInfo{GroupRatio: 1},
+			BaseQuotaBeforeGroup: 10,
+		},
+	}
+
+	session, apiErr := NewBillingSession(ctx, info, 10)
+	require.Nil(t, apiErr)
+	require.NotNil(t, session)
+	require.Equal(t, BillingSourceSubscription, session.funding.Source())
+
+	quotaBefore, err := model.GetUserQuota(userID, false)
+	require.NoError(t, err)
+
+	// 实际用量 5000，远超套餐剩余 10 —— 结算应把差额记到钱包。
+	settleErr := session.Settle(5_000)
+	require.NoError(t, settleErr, "结算差额应转由钱包承担，不应返回错误")
+
+	quotaAfter, err := model.GetUserQuota(userID, false)
+	require.NoError(t, err)
+	assert.Less(t, quotaAfter, quotaBefore, "钱包余额应被扣减")
+}

@@ -81,7 +81,16 @@ func (s *BillingSession) Settle(actualQuota int) error {
 			s.relayInfo.SubscriptionResourceAmount = actualCount
 		} else if delta != 0 {
 			if err := s.funding.Settle(delta); err != nil {
-				return err
+				// 订阅在结算时才发现额度不够（阶梯计费的预扣估不准，实际用量可能远超预扣）。
+				// 此时已过了 preConsume 的回退判断点，若不在这里补扣，这笔调用就白用了。
+				// 差额改由钱包承担——与套餐额度耗尽后继续使用余额的语义一致。
+				if s.funding.Source() != BillingSourceSubscription || !errors.Is(err, model.ErrSubscriptionQuotaInsufficient) {
+					return err
+				}
+				if walletErr := model.DecreaseUserQuota(s.relayInfo.UserId, delta, false); walletErr != nil {
+					return walletErr
+				}
+				common.SysLog(common.LogText("subscription settle short, charged the delta to wallet (userId=%d, delta=%d): %s", s.relayInfo.UserId, delta, err.Error()))
 			}
 		}
 		s.fundingSettled = true
