@@ -121,3 +121,90 @@ func TestBillingSessionRespectsUserWalletOverflowSwitchOff(t *testing.T) {
 	assert.Nil(t, session, "用户关闭后不应建立钱包会话")
 	require.NotNil(t, apiErr)
 }
+
+// 整包额度用尽时必须落到钱包，而不是把 "used exceeds total" 当成普通更新错误。
+func TestBillingSessionFallsBackToWalletWhenTotalQuotaExhausted(t *testing.T) {
+	truncate(t)
+	now := time.Now().Unix()
+	const userID = 9917
+	seedUser(t, userID, 5_000_000)
+
+	groups := []string{"plus/team"}
+	modelList := []string{"gpt-6-astra"}
+	plan := &model.SubscriptionPlan{
+		Id: 9922, Title: "GPT 入门版", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1,
+		TotalAmount: 150_000_000, BillingRatio: 1, Enabled: true,
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+	}
+	require.NoError(t, model.DB.Create(plan).Error)
+	require.NoError(t, model.DB.Create(&model.UserSubscription{
+		Id: 9960, UserId: userID, PlanId: plan.Id,
+		AmountTotal: 150_000_000, AmountUsed: 149_995_869,
+		StartTime: now - 86400, EndTime: now + 18*86400, Status: "active",
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+		AllowWalletOverflow: true, BillingRatio: 1,
+	}).Error)
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{
+		RequestId:       "total-quota-exhausted",
+		UserId:          userID,
+		OriginModelName: "gpt-6-astra",
+		UsingGroup:      "plus/team",
+		IsPlayground:    true,
+		UserSetting:     dto.UserSetting{},
+		PriceData: types.PriceData{
+			GroupRatioInfo:       types.GroupRatioInfo{GroupRatio: 1},
+			BaseQuotaBeforeGroup: 500_000,
+		},
+	}
+
+	session, apiErr := NewBillingSession(ctx, info, 500_000)
+	require.Nil(t, apiErr, "整包额度用尽时应回退钱包，不应报错")
+	require.NotNil(t, session)
+	assert.Equal(t, BillingSourceWallet, session.funding.Source())
+}
+
+// 日额度到顶（但整包还有余量）同样要回退钱包。
+func TestBillingSessionFallsBackToWalletWhenDailyQuotaExhausted(t *testing.T) {
+	truncate(t)
+	now := time.Now().Unix()
+	const userID = 9918
+	seedUser(t, userID, 5_000_000)
+
+	groups := []string{"plus/team"}
+	modelList := []string{"gpt-6-astra"}
+	plan := &model.SubscriptionPlan{
+		Id: 9923, Title: "GPT 入门版", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1,
+		TotalAmount: 150_000_000, DailyAmount: 15_000_000, BillingRatio: 1, Enabled: true,
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+	}
+	require.NoError(t, model.DB.Create(plan).Error)
+	require.NoError(t, model.DB.Create(&model.UserSubscription{
+		Id: 9961, UserId: userID, PlanId: plan.Id,
+		AmountTotal: 150_000_000, AmountUsed: 20_000_000,
+		DailyAmount: 15_000_000, DailyUsed: 14_999_000, DailyResetTime: now + 12*3600,
+		StartTime: now - 86400, EndTime: now + 18*86400, Status: "active",
+		ApplicableGroups: groups, ModelFamily: "gpt", IncludedModels: modelList,
+		AllowWalletOverflow: true, BillingRatio: 1,
+	}).Error)
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{
+		RequestId:       "daily-quota-exhausted",
+		UserId:          userID,
+		OriginModelName: "gpt-6-astra",
+		UsingGroup:      "plus/team",
+		IsPlayground:    true,
+		UserSetting:     dto.UserSetting{},
+		PriceData: types.PriceData{
+			GroupRatioInfo:       types.GroupRatioInfo{GroupRatio: 1},
+			BaseQuotaBeforeGroup: 500_000,
+		},
+	}
+
+	session, apiErr := NewBillingSession(ctx, info, 500_000)
+	require.Nil(t, apiErr, "日额度到顶时应回退钱包，不应报错")
+	require.NotNil(t, session)
+	assert.Equal(t, BillingSourceWallet, session.funding.Source())
+}

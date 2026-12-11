@@ -43,6 +43,11 @@ var (
 	ErrSubscriptionOrderStatusInvalid     = errors.New("subscription order status invalid")
 	ErrSubscriptionImportedUsageOverLimit = errors.New("imported subscription usage exceeds plan limits")
 	ErrSubscriptionImageOverageUnsettled  = errors.New("subscription image overage cannot be settled")
+	// ErrSubscriptionQuotaInsufficient 表示这一笔预扣会让某个套餐的总额/日/周/月额度超限。
+	// 上层据此判定「套餐额度不足」，再决定是否回退钱包；不要靠匹配错误文案。
+	ErrSubscriptionQuotaInsufficient = errors.New("subscription quota insufficient")
+	// ErrNoActiveSubscription 表示用户没有可服务该模型的活跃订阅。
+	ErrNoActiveSubscription = errors.New("no active subscription")
 )
 
 // Subscription resource grants are optional entitlements attached to a plan.
@@ -2465,10 +2470,10 @@ func PreConsumeUserSubscriptionWithResourceAndPricing(requestId string, userId i
 			Where("user_id = ? AND status = ? AND end_time > ?", userId, "active", now).
 			Order("end_time asc, id asc").
 			Find(&subs).Error; err != nil {
-			return errors.New("no active subscription")
+			return err
 		}
 		if len(subs) == 0 {
-			return errors.New("no active subscription")
+			return ErrNoActiveSubscription
 		}
 		for _, candidate := range subs {
 			sub := candidate
@@ -2991,16 +2996,16 @@ func applySubscriptionQuotaDeltaTx(sub *UserSubscription, delta int64) error {
 	}
 	if delta > 0 {
 		if sub.AmountTotal > 0 && newUsed > sub.AmountTotal {
-			return fmt.Errorf("subscription used exceeds total, used=%d total=%d", newUsed, sub.AmountTotal)
+			return fmt.Errorf("%w: used exceeds total, used=%d total=%d", ErrSubscriptionQuotaInsufficient, newUsed, sub.AmountTotal)
 		}
 		if sub.DailyAmount > 0 && newDailyUsed > sub.DailyAmount {
-			return fmt.Errorf("subscription daily usage exceeds limit, used=%d total=%d", newDailyUsed, sub.DailyAmount)
+			return fmt.Errorf("%w: daily usage exceeds limit, used=%d total=%d", ErrSubscriptionQuotaInsufficient, newDailyUsed, sub.DailyAmount)
 		}
 		if sub.WeeklyAmount > 0 && newWeeklyUsed > sub.WeeklyAmount {
-			return fmt.Errorf("subscription weekly usage exceeds limit, used=%d total=%d", newWeeklyUsed, sub.WeeklyAmount)
+			return fmt.Errorf("%w: weekly usage exceeds limit, used=%d total=%d", ErrSubscriptionQuotaInsufficient, newWeeklyUsed, sub.WeeklyAmount)
 		}
 		if sub.MonthlyAmount > 0 && newMonthlyUsed > sub.MonthlyAmount {
-			return fmt.Errorf("subscription monthly usage exceeds limit, used=%d total=%d", newMonthlyUsed, sub.MonthlyAmount)
+			return fmt.Errorf("%w: monthly usage exceeds limit, used=%d total=%d", ErrSubscriptionQuotaInsufficient, newMonthlyUsed, sub.MonthlyAmount)
 		}
 	}
 	sub.AmountUsed = newUsed
